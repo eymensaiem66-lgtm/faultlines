@@ -1,0 +1,1834 @@
+// Countries and what they want from each other: starting the world, diplomacy, war and peace, the AI, and factions you make
+// yourself.
+#include "game.h"
+static const char* NATO =
+    "USA CAN GBR FRA DEU ITA ESP PRT NLD BEL LUX DNK NOR ISL GRC TUR POL CZE SVK HUN ROU BGR HRV SVN ALB MNE MKD EST LVA LTU FIN "
+    "SWE ";
+static const char* CSTO = "RUS BLR KAZ KGZ TJK ";
+static const char* PACTS = "USA-JPN USA-KOR USA-AUS USA-PHL CHN-PRK AUS-NZL RUS-PRK SAU-PAK ";
+static const char* FEUD =
+    "IND-PAK:-60 KOR-PRK:-70 RUS-UKR:-85 ISR-IRN:-85 CHN-TWN:-60 GRC-TUR:-20 ARM-AZE:-55 USA-RUS:-40 USA-IRN:-60 USA-PRK:-60 "
+    "SAU-IRN:-35 ETH-ERI:-45 CHN-IND:-25 DZA-MAR:-45 VEN-GUY:-45 SRB-KOS:-55 SDN-SDS:-30 USA-CHN:-25 JPN-PRK:-55 JPN-CHN:-20 "
+    "COD-RWA:-55 ISR-SYR:-45 ISR-LBN:-40 THA-KHM:-35 AFG-PAK:-40 POL-RUS:-45 EST-RUS:-40 LVA-RUS:-40 LTU-RUS:-40 GBR-ARG:-25 "
+    "BOL-CHL:-20 SAU-YEM:-30 ISR-PSX:-60 USA-VEN:-35 USA-CUB:-35 GBR-RUS:-40 MDA-RUS:-30 GEO-RUS:-45 EGY-ETH:-25 ";
+static const char* MONA = "SAU ARE QAT KWT BHR OMN JOR MAR BRN SWZ ";
+static const char* SOCI = "CHN CUB VNM LAO PRK ";
+static const char* JUNT = "MMR MLI BFA NER SDN GIN TCD ";
+static const char* RELI = "IRN AFG ";
+static const char* NATI = "RUS BLR SYR ERI TKM AZE VEN NIC ";
+static const char* DEMO = "USA CAN GBR FRA DEU ITA ESP JPN KOR AUS ";
+int typeIdx(const string& c) {
+  for (size_t i = 0; i < G.nat.size(); i++)
+    if (G.nat[i].code == c) return (int)i;
+  return -1;
+}
+static bool in(const char* l, const string& c) { return strstr(l, (c + " ").c_str()) != nullptr; }
+string dateStr(int tick, bool hour) {
+  static const char* mn[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  static const int md[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  int d = tick / TICKS, y = 2027, m = 0;
+  for (;;) {
+    int L = y % 4 == 0 ? 366 : 365;
+    if (d < L) break;
+    d -= L;
+    y++;
+  }
+  for (;; m++) {
+    int L = md[m] + (m == 1 && y % 4 == 0);
+    if (d < L) break;
+    d -= L;
+  }
+  char b[64];
+  if (hour)
+    snprintf(b, 64, "%d %s %d  %02d:00", d + 1, mn[m], y, tick % TICKS * 24 / TICKS);
+  else
+    snprintf(b, 64, "%d %s %d", d + 1, mn[m], y);
+  return b;
+}
+void say(const string& t, int k, V2 p, std::initializer_list<int> who) {
+  bool me = false;
+  for (int w : who) me |= w >= 0 && w == G.player;
+  G.log.push_back({G.tick, t, (uint8_t)k, p, me});
+  if (G.log.size() > 400) G.log.erase(G.log.begin(), G.log.begin() + 100);
+}
+static float hist(int a, int b) { return G.hist[K(a, b)]; }
+static void addHist(int a, int b, float v) {
+  if (a != b) G.hist[K(a, b)] = (int8_t)clampv(hist(a, b) + v, -100.f, 100.f);
+}
+static void setAlly(int a, int b, bool v) { G.ally[a * MAXN + b] = G.ally[b * MAXN + a] = v; }
+static void setTrade(int a, int b, bool v) { G.trade[a * MAXN + b] = G.trade[b * MAXN + a] = v; }
+static const char* FIRST[] = {"Adrian", "Mara", "Tomas", "Ilse",  "Karim", "Nadia", "Viktor", "Lena", "Omar", "Sofia",
+                              "Daniel", "Yara", "Pavel", "Amara", "Hugo",  "Rana",  "Marcus", "Elif", "Joon", "Priya"};
+static const char* LAST[] = {"Voss",  "Harlan", "Dekker", "Sabry",  "Moreau", "Lindqvist", "Okoro", "Petrak", "Rahal", "Castell",
+                             "Novik", "Aldana", "Farouk", "Brandt", "Ito",    "Mendes",    "Kaya",  "Sorin",  "Walsh", "Duarte"};
+static void people(Nation& n) {
+  n.figs.clear();
+  int fa = rint_(20), la = rint_(20);
+  for (int i = 0; i < 6; i++) {
+    Figure f;
+    f.name = string(FIRST[(fa + i * 7) % 20]) + " " + LAST[(la + i * 3) % 20];
+    f.role = (uint8_t)i;
+    static const Cls c[] = {MIDDLE, MILITARY, BUSINESS, MILITARY, WORKERS, MIDDLE};
+    f.cls = c[i];
+    if (i == 4 && rnd() < .5f) f.cls = rnd() < .5f ? FARMERS : CLERGY;
+    f.loyalty = .45f + rnd() * .4f;
+    f.power = .15f + rnd() * .5f;
+    f.wantPol = rint_(POLN);
+    float b = -9;
+    for (int o = 0; o < 3; o++)
+      if (POL[f.wantPol].like[f.cls][o] > b) b = POL[f.wantPol].like[f.cls][o], f.wantOpt = o;
+    n.figs.push_back(f);
+  }
+}
+static void templates(Nation& n) {
+  if (n.kind)
+    n.temps = {
+        {"Militia", {MILITIA, MILITIA, MILITIA}}, {"Fighters", {INF, INF, MILITIA, RECON}}, {"Raiders", {SOF, RECON, MOTOR}}};
+  else {
+    n.temps = {{"Infantry Brigade", {INF, INF, INF, ARTY}},
+               {"Mechanised Brigade", {MECH, MECH, ARMOR, ARTY}},
+               {"Armoured Brigade", {ARMOR, ARMOR, MECH, ARTY, AIRDEF}},
+               {"Motor Brigade", {MOTOR, MOTOR, RECON, ARTY}},
+               {"Artillery Brigade", {ARTY, ARTY, ARTY, AIRDEF}},
+               {"Special Forces", {SOF, SOF, RECON}},
+               {"Reserve Brigade", {INF, INF, MILITIA}}};
+  }
+}
+static void lines(Nation& n, int facs) {
+  n.lines.clear();
+  auto add = [&](int e, float s) {
+    int k = std::max(int(n.kind ? (e == RIFLE || e == SHELL) : e <= TRUCK), int(facs * s + .5f));
+    if (k > 0) {
+      Line l;
+      l.eq = (uint8_t)e;
+      l.fac = k;
+      l.eff = .7f;
+      n.lines.push_back(l);
+    }
+  };
+  add(SHELL, .34f);
+  add(RIFLE, .1f);
+  add(TRUCK, .1f);
+  if (!n.kind) {
+    add(AFV, .12f);
+    add(TANK, .1f);
+    add(GUN, .08f);
+    add(AA, .05f);
+    add(BOMB, .05f);
+    if (n.q > 1) add(JET, .06f);
+  }
+  add(DRONE, .05f);
+}
+void newGame(int player, float aggr) {
+  vector<Nation> base;
+  for (auto& n : G.nat)
+    if (n.flag >= 0) {
+      Nation b;
+      b.code = n.code;
+      b.name = n.name;
+      b.cont = n.cont;
+      b.cap = n.cap;
+      b.seq[0] = n.seq[0];
+      b.seq[1] = n.seq[1];
+      b.navy = n.navy;
+      b.q = n.q;
+      b.pop = n.pop;
+      b.gdp0 = n.gdp0;
+      b.flag = n.flag;
+      std::copy(n.col, n.col + 3, b.col);
+      base.push_back(b);
+    }
+  static vector<Nation> first;
+  if (first.empty()) first = base;
+  uint32_t sd = G.seed;
+  G = Game();
+  G.seed = sd * 31 + 77;
+  G.nat = first;
+  G.nat.reserve(MAXN);
+  G.player = player;
+  G.aiAggr = aggr;
+  G.hist.assign(MAXN * MAXN, 0);
+  G.ally.assign(MAXN * MAXN, 0);
+  G.trade.assign(MAXN * MAXN, 0);
+  G.pact.assign(MAXN * MAXN, 0);
+  G.ts.assign(W.NT, TownState());
+  G.own.assign(W.area.size(), SEA);
+  int N = (int)G.nat.size();
+  for (int t = 0; t < W.NT; t++) {
+    auto& s = G.ts[t];
+    s.hold = s.legal = s.core = (uint16_t)W.town[t].nat;
+  }
+  for (size_t c = 0; c < W.area.size(); c++)
+    if (W.area[c] != SEA) {
+      int n = W.town[W.area[c]].nat;
+      G.own[c] = (uint16_t)n;
+      G.nat[n].cells++;
+    }
+  allDirty = true;
+  dirtyBlocks.clear();
+  for (int i = 0; i < N; i++)
+    for (int j = 0; j < i; j++)
+      G.hist[K(i, j)] = (int8_t)std::lround((rnd() + rnd() - 1) * 26 + (G.nat[i].cont == G.nat[j].cont ? 6 : 0));
+  for (const char* p = FEUD; *p; p = strchr(p, ' ') + 1) {
+    int a = typeIdx(string(p, 3)), b = typeIdx(string(p + 4, 3));
+    if (a >= 0 && b >= 0) G.hist[K(a, b)] = (int8_t)atoi(p + 8);
+  }
+  auto bloc = [&](const char* name, const char* l) {
+    Bloc b;
+    b.name = name;
+    for (int i = 0; i < N; i++)
+      if (in(l, G.nat[i].code)) b.m.push_back(i);
+    for (int a : b.m)
+      for (int c : b.m)
+        if (a < c) {
+          setAlly(a, c, true);
+          G.hist[K(a, c)] = (int8_t)std::max<float>(hist(a, c), 40.f + rint_(25));
+        }
+    G.blocs.push_back(b);
+  };
+  bloc("NATO", NATO);
+  bloc("CSTO", CSTO);
+  for (const char* p = PACTS; *p; p = strchr(p, ' ') + 1) {
+    int a = typeIdx(string(p, 3)), b = typeIdx(string(p + 4, 3));
+    if (a >= 0 && b >= 0) setAlly(a, b, true), G.hist[K(a, b)] = 55;
+  }
+  vector<vector<int>> tl(N);
+  for (int t = 0; t < W.NT; t++) tl[W.town[t].nat].push_back(t);
+  rebuildIndex();
+  economy();
+  for (int n = 0; n < N; n++) {
+    auto& c = G.nat[n];
+    c.alive = true;
+    float st = 0, oi = 0, sl = 0;
+    for (int t : tl[n]) st += W.town[t].money, oi += W.town[t].oil, sl += W.town[t].steel;
+    c.start = std::max(.02f, st);
+    c.money = std::max(12.f, st * 50);
+    c.men = std::max(15.f, c.pop * .9f);
+    c.oil = std::max(20.f, oi * 50);
+    c.steel = std::max(20.f, sl * 50);
+    c.stab = 52 + rnd() * 20;
+    c.aggr = std::pow(rnd(), 2.2f);
+    auto& cd = c.code;
+    c.ideo = in(MONA, cd)   ? MONARCHY
+             : in(SOCI, cd) ? SOCIALIST
+             : in(JUNT, cd) ? JUNTA
+             : in(RELI, cd) ? RELIGIOUS
+             : in(NATI, cd) ? NATIONALIST
+                            : DEMOCRACY;
+    if (c.ideo != DEMOCRACY) {
+      c.pol[0] = c.ideo == MONARCHY ? 1 : 2;
+      c.pol[1] = 1;
+    } else
+      c.pol[0] = in(DEMO, cd) ? 0 : 1;
+    c.pol[2] = c.ideo == SOCIALIST ? 0 : 1;
+    c.pol[3] = 1;
+    c.pol[4] = c.ideo == RELIGIOUS ? 2 : 1;
+    c.pol[5] = 1;
+    c.pol[6] = c.ideo == SOCIALIST ? 2 : 1;
+    c.pol[7] = c.ideo == DEMOCRACY ? 0 : 1;
+    c.think = n % 8;
+    people(c);
+    templates(c);
+    float pc = c.gdp0 * 1000 / std::max(.05f, c.pop);
+    c.wage = clampv(pc / 22000, .10f, 1.f);
+    int div = std::max(n == player ? 3 : 1, c.seq[0]);
+    int nb = std::max(2, int(div * 2.2f));
+    vector<int> bord;
+    for (int t : tl[n])
+      for (auto& a : W.adj[t])
+        if (!W.edge[a.e].sea && W.town[a.to].nat != n) {
+          bord.push_back(t);
+          for (int k = 0; k < (hist(n, W.town[a.to].nat) < -30 ? 5 : hist(n, W.town[a.to].nat) > 34 ? 0 : 1); k++)
+            bord.push_back(t);
+          break;
+        }  // more troops face old enemies
+    vector<int> dep;
+    vector<int> pl = tl[n];
+    std::sort(pl.begin(), pl.end(), [](int a, int b) { return W.town[a].pop > W.town[b].pop; });
+    for (int t : pl) {
+      bool ok = dep.size() < 40;
+      for (int d : dep)
+        if (len(W.node[d] - W.node[t]) * W.kmPer(W.node[t].y) < 200) ok = false;
+      if (ok) dep.push_back(t), G.ts[t].b[B_DEPOT] = 1;
+    }
+    int ab = std::max(c.seq[1] > 0 ? 1 : 0, std::min<int>(12, (c.seq[1] + 3) / 4));
+    for (int i = 0; i < ab && i < (int)pl.size(); i++) G.ts[pl[i * 3 % pl.size()]].b[B_AIRBASE] = 2;
+    G.ts[c.cap].b[B_CIV] = 1;
+    for (int k = 0; k < nb; k++) {
+      float r = rnd();
+      int ti = c.q > .95f ? (r < .3f    ? 1
+                             : r < .45f ? 2
+                             : r < .6f  ? 3
+                             : r < .68f ? 4
+                                        : 0)
+                          : (r < .1f    ? 1
+                             : r < .16f ? 2
+                             : r < .28f ? 3
+                             : r < .36f ? 4
+                                        : 0);
+      if (k < 2) ti = 0;
+      int t = k == 0 ? c.cap : (k % 3 == 0 || bord.empty()) ? tl[n][rint_((int)tl[n].size())] : bord[rint_((int)bord.size())];
+      auto& u = addUnit(n, c.temps[ti], t);
+      u.org = .85f;
+    }
+    static int sid = 1;
+    vector<int> bases;
+    for (int t : tl[n])
+      if (G.ts[t].b[B_AIRBASE]) bases.push_back(t);
+    for (int k = 0; k < c.seq[1]; k++) {
+      Squadron s;
+      s.id = sid++;
+      s.nat = n;
+      float r = rnd();
+      s.kind = k == 0 ? 0 : r < .4f ? 0 : r < .72f ? 1 : r < .92f || c.seq[1] < 20 ? 2 : 3;
+      s.base = bases.empty() ? c.cap : bases[k % bases.size()];
+      s.name = std::to_string(k + 1) + " " + SQK[s.kind];
+      s.mission = n == player                 ? (s.kind == 0 ? M_PATROL : M_CAS)
+                  : s.kind == 0               ? M_PATROL
+                  : s.kind == 1 && k % 3 == 0 ? M_INTERDICT
+                                              : M_CAS;
+      G.squads.push_back(s);
+    }
+  }
+  rebuildIndex();
+  for (int r = 0; r < 1; r++) {
+    economy();
+    for (auto& c : G.nat) {
+      lines(c, c.facs);
+      for (int i = 0; i < EQN; i++) c.stock[i] = c.want[i] * (i == SHELL ? 1.1f : .9f);
+      c.stock[RIFLE] += 2500;
+      c.stock[SHELL] += 1500;
+      c.stock[TRUCK] += 150;
+      c.money = std::max<double>(12, c.start * 50);
+      c.debt = 0;
+    }
+  }
+  for (int i = 0; i < N; i++)
+    for (int j = 0; j < i; j++)
+      if (hist(i, j) > 34 || (hist(i, j) > 12 && G.nat[i].cont == G.nat[j].cont && rnd() < .5f)) setTrade(i, j, true);
+  if (player >= 0) supplyNet(player);
+}
+
+/* ---------- opinions, always with reasons ---------- */
+float opinion(int a, int b, vector<Reason>* why) {  // what a thinks of b
+  auto& A = G.nat[a];
+  auto& B = G.nat[b];
+  float s = 0;
+  auto add = [&](const string& t, float v) {
+    if (std::fabs(v) < 1) return;
+    s += v;
+    if (why) why->push_back({t, v});
+  };
+  float h = hist(a, b);
+  add(h > 0 ? "Good history together" : "Bad blood from the past", h * .7f);
+  if (atWar(a, b)) add("At war", -80);
+  for (int e = 0; e < (int)G.nat.size(); e++)
+    if (e != a && e != b && G.nat[e].alive) {
+      if (atWar(a, e) && atWar(b, e))
+        add("Fighting the same enemy, " + G.nat[e].name, 26);
+      else if (atWar(a, e) && allied(b, e))
+        add("Friends with their enemy " + G.nat[e].name, -26);
+      else if (atWar(b, e) && allied(a, e))
+        add("At war with their ally " + G.nat[e].name, -34);
+    }
+  int common = 0;
+  for (auto& x : G.blocs)
+    if (std::count(x.m.begin(), x.m.end(), a) && std::count(x.m.begin(), x.m.end(), b)) add("Both in " + x.name, 14);
+  (void)common;
+  if (G.trade[a * MAXN + b]) add("Trade makes both richer", 9);
+  if (A.ideo == B.ideo)
+    add(string("Both are ") + (A.ideo == DEMOCRACY ? "democracies" : "the same kind of government"), 7);
+  else if ((A.ideo == DEMOCRACY && (B.ideo == JUNTA || B.ideo == NATIONALIST)) ||
+           (B.ideo == DEMOCRACY && (A.ideo == JUNTA || A.ideo == NATIONALIST)))
+    add("Very different governments", -7);
+  int taken = 0, mine = 0;
+  for (int t = 0; t < W.NT; t += 1) {
+    auto& x = G.ts[t];
+    if (x.hold == b && x.core == a) mine++;
+    if (x.hold == b && x.core != b && x.core < 200) taken++;
+  }
+  if (mine) add("Holds land they see as theirs", -std::min(45.f, 12.f + mine * 2));
+  if (taken > 4 && !allied(a, b)) add("Afraid of its conquests", -std::min(30.f, 4 + taken * .25f));
+  float r = power(b) / std::max(1.f, power(a));
+  if (r > 3 && !allied(a, b) && A.cont == B.cont) add("Too strong and too close", -8);
+  if (B.kind == MILITANT && A.kind != MILITANT) add("Sees them as outlaws", -22);
+  if (B.host == a) add("They rebelled against us", -50);
+  if (A.sponsor == b) add("Pays our bills", 45);
+  if (A.lord == b) add("Answers to them", 25);
+  return clampv(s, -100.f, 100.f);
+}
+vector<int> wouldJoin(int a, int b) {
+  vector<int> r;
+  for (int c = 0; c < (int)G.nat.size(); c++)
+    if (c != a && c != b && G.nat[c].alive && allied(c, b) && !allied(c, a) && !atWar(c, a)) r.push_back(c);
+  return r;
+}
+static War* warById(int id) {
+  for (auto& w : G.wars)
+    if (w.id == id) return &w;
+  return nullptr;
+}
+static bool has(const vector<int>& v, int x) { return std::count(v.begin(), v.end(), x) > 0; }
+static void ask(int kind, int from, int vs, int war, const string& t, const string& x, vector<string> o, int data = 0) {
+  for (auto& a : G.asks)
+    if (a.kind == kind && a.from == from) return;
+  Ask a;
+  a.id = G.uid++;
+  a.kind = (uint8_t)kind;
+  a.from = from;
+  a.vs = vs;
+  a.war = war;
+  a.title = t;
+  a.text = x;
+  a.opts = o;
+  a.data = data;
+  G.asks.push_back(a);
+}
+void joinWar(War& w, int n, bool sideA) {
+  auto& s = sideA ? w.A : w.B;
+  auto& o = sideA ? w.B : w.A;
+  if (has(s, n) || has(o, n)) return;
+  for (int e : s)
+    if (atWar(e, n)) return;
+  for (int e : o) {
+    setAlly(n, e, false);
+    setTrade(n, e, false);
+    addHist(n, e, -20);
+    if (G.nat[n].lord == e) G.nat[n].lord = -1;
+  }
+  s.push_back(n);
+  int lead = s[0];
+  rebuildIndex();
+  say(G.nat[n].name + " joined the war on the side of " + G.nat[lead].name, 3, W.node[G.nat[n].cap], {n, w.A[0], w.B[0]});
+}
+string declareWar(int a, int b, bool quiet) {
+  if (a == b || !G.nat[a].alive || !G.nat[b].alive) return "Not possible";
+  if (atWar(a, b)) return "Already at war";
+  if (!quiet && allied(a, b)) return "Break the alliance first";
+  if (!quiet && pacted(a, b)) return "A truce or pact still holds";
+  auto& A = G.nat[a];
+  bool cb = A.claim.count(b) && A.claim[b] <= G.day();
+  A.claim.erase(b);
+  setAlly(a, b, false);
+  setTrade(a, b, false);
+  if (A.lord == b) A.lord = -1;
+  if (G.nat[b].lord == a) G.nat[b].lord = -1;
+  War w;
+  w.id = G.uid++;
+  w.since = G.day();
+  w.A = {a};
+  w.B = {b};
+  w.name = A.name + "-" + G.nat[b].name + " war";
+  int id = w.id;
+  G.wars.push_back(w);
+  rebuildIndex();
+  addHist(a, b, -40);
+  A.stab -= cb ? 1 : 7;
+  G.nat[b].stab += 5;
+  for (int c = 0; c < (int)G.nat.size(); c++)
+    if (c != a && c != b && G.nat[c].alive)
+      addHist(c, a, (cb ? -1.f : -4.f) - (hist(c, b) > 25 ? 8 : 0) + (hist(c, b) < -35 ? 7 : 0));
+  G.tension = std::min(100.f, G.tension + 1.5f + std::sqrt(power(b)) * .12f);
+  say(A.name + " declared war on " + G.nat[b].name, 3, W.node[G.nat[b].cap], {a, b});
+  for (int c : wouldJoin(a, b)) {
+    if (c == G.player)
+      ask(0, b, a, id, G.nat[b].name + " calls for help", A.name + " has invaded your ally. Refusing ends the alliance.",
+          {"Join the war", "Stay out"});
+    else if (G.nat[c].lord == b || opinion(c, b) + rnd() * 40 > 20)
+      if (auto* p = warById(id)) joinWar(*p, c, false);
+  }
+  for (int c = 0; c < (int)G.nat.size(); c++)
+    if (c != a && c != b && G.nat[c].alive && allied(c, a) && !allied(c, b) && !inWar(c)) {
+      auto* p = warById(id);
+      if (!p) break;
+      if (G.nat[c].lord == a && c != G.player)
+        joinWar(*p, c, true);
+      else if (a != G.player && c == G.player && !quiet)
+        ask(0, a, b, id, A.name + " wants you in its war",
+            "It attacked " + G.nat[b].name + " and asks for your army. You can say no.", {"Join the war", "Stay out"}, 1);
+      else if (a != G.player && c != G.player && opinion(c, b) < -25 && rnd() < .3f)
+        joinWar(*p, c, true);
+    }
+  return "";
+}
+string callAlly(int n, int c, int war) {
+  auto* w = warById(war);
+  if (!w) return "That war is over";
+  bool A = has(w->A, n);
+  if (has(w->A, c) || has(w->B, c)) return "Already in this war";
+  if (!allied(n, c)) return "Not your ally";
+  auto& o = A ? w->B : w->A;
+  for (int e : o)
+    if (allied(c, e)) return G.nat[c].name + " is also allied with the other side";
+  float v = opinion(c, n) - opinion(c, o[0]) * .6f + (A ? 0 : 30) - (power(o[0]) > power(c) * 4 ? 25 : 0);
+  if (v > 38) {
+    joinWar(*w, c, A);
+    return "";
+  }
+  addHist(n, c, -5);
+  return G.nat[c].name + (power(o[0]) > power(c) * 4 ? " is afraid of " + G.nat[o[0]].name : " sees nothing in it for them");
+}
+static float worth(int t) { return W.town[t].money + W.town[t].men * 2 + .002f; }
+static float taken(const vector<int>& by, int of) {
+  float a = 0, b = 0;
+  for (int t = 0; t < W.NT; t++)
+    if (G.ts[t].legal == of) {
+      a += worth(t);
+      if (has(by, G.ts[t].hold)) b += worth(t);
+    }
+  return a > 0 ? b / a : 1;
+}
+float warScore(const War& w, bool A) {
+  auto& s = A ? w.A : w.B;
+  auto& o = A ? w.B : w.A;
+  float a = 0, b = 0;
+  for (auto& [n, d] : w.dead) (has(s, n) ? a : b) += d;
+  return clampv((taken(s, o[0]) - taken(o, s[0])) * 100 + (b - a) / (a + b + 8000) * 14, -100.f, 100.f);
+}
+bool wouldAccept(const War& w, int from, Terms t, string* why) {
+  bool A = has(w.A, from);
+  auto& o = A ? w.B : w.A;
+  int to = o[0];
+  float sc = warScore(w, A), mo = (G.day() - w.since) / 30.f,
+        tired = mo * 1.5f + G.nat[to].tired * .5f + std::max(0.f, 45 - G.nat[to].stab) * .5f;
+  auto say1 = [&](const char* s) {
+    if (why) *why = s;
+  };
+  if (mo < .7f) {
+    say1("The war has only just started");
+    return false;
+  }
+  if (t == WHITE) {
+    if ((sc + tired * .6f > 2 && sc > -25) || (mo > 8 && std::fabs(sc) < 15)) return true;
+    say1("They think they can still win");
+    return false;
+  }
+  if (t == KEEP) {
+    if (taken(A ? w.A : w.B, to) < .003f) {
+      say1("You hold none of their land");
+      return false;
+    }
+    if (sc + tired > 14) return true;
+    say1("They are not beaten badly enough to give up land");
+    return false;
+  }
+  if (t == PUPPET) {
+    if (sc + tired * .5f > 60) return true;
+    say1("They would rather keep fighting than obey you");
+    return false;
+  }
+  return sc < 5;
+}
+void setLord(int n, int l) {
+  G.nat[n].lord = l;
+  for (int k = 0; k < (int)G.nat.size(); k++)
+    if (k != l) {
+      setAlly(n, k, false);
+      if (G.nat[k].lord == n) G.nat[k].lord = -1;
+    }
+  for (auto& b : G.blocs) b.m.erase(std::remove(b.m.begin(), b.m.end(), n), b.m.end());
+  G.hist[K(n, l)] = 30;
+}
+static void sendHome() {
+  for (auto& u : G.units) {
+    if (u.dead) continue;
+    int c = W.cell(u.p);
+    if (u.e >= 0 && W.edge[u.e].sea) continue;
+    bool ok = c < 0 || G.own[c] == SEA || friendly(u.nat, G.own[c]) || atWar(u.nat, G.own[c]);
+    if (ok) continue;
+    int b = -1;
+    float bd = 1e9f;
+    for (int t = 0; t < W.NT; t++)
+      if (G.ts[t].hold == u.nat) {
+        float d = len(W.node[t] - u.p);
+        if (d < bd) bd = d, b = t;
+      }
+    if (b < 0) {
+      u.dead = true;
+      continue;
+    }
+    u.a = b;
+    u.e = -1;
+    u.t = 0;
+    u.path.clear();
+    u.p = W.node[b];
+  }
+  removeDead();
+  rebuildIndex();
+}
+static bool other(int skip, int a, int b) {
+  for (auto& w : G.wars)
+    if (w.id != skip && ((has(w.A, a) && has(w.B, b)) || (has(w.B, a) && has(w.A, b)))) return true;
+  return false;
+}
+void die(int n) {
+  auto& c = G.nat[n];
+  if (!c.alive) return;
+  c.alive = false;
+  c.lord = -1;
+  c.lines.clear();
+  c.train.clear();
+  c.sites.clear();
+  for (auto& u : G.units)
+    if (u.nat == n) u.dead = true;
+  removeDead();
+  G.squads.erase(std::remove_if(G.squads.begin(), G.squads.end(), [&](const Squadron& s) { return s.nat == n; }), G.squads.end());
+  for (int k = 0; k < (int)G.nat.size(); k++) {
+    setAlly(n, k, false);
+    setTrade(n, k, false);
+    if (G.nat[k].lord == n) G.nat[k].lord = -1;
+    if (G.nat[k].sponsor == n) G.nat[k].sponsor = -1;
+  }
+  for (auto& b : G.blocs) b.m.erase(std::remove(b.m.begin(), b.m.end(), n), b.m.end());
+  for (size_t i = 0; i < G.wars.size();) {
+    auto& w = G.wars[i];
+    for (auto* s : {&w.A, &w.B}) s->erase(std::remove(s->begin(), s->end(), n), s->end());
+    if (w.A.empty() || w.B.empty()) {
+      auto& s = w.A.empty() ? w.B : w.A;
+      for (int t = 0; t < W.NT; t++)
+        if (G.ts[t].legal == n && has(s, G.ts[t].hold)) G.ts[t].legal = G.ts[t].hold;
+      G.wars.erase(G.wars.begin() + i);
+    } else
+      i++;
+  }
+  rebuildIndex();
+  say(c.name + (c.kind ? " has been wiped out" : " no longer exists"), 3, W.node[c.cap], {n});
+  if (n == G.player) G.over = true;
+}
+void makePeace(int id, Terms t, int by) {
+  auto* p = warById(id);
+  if (!p) return;
+  War w = *p;
+  bool A = has(w.A, by);
+  auto& me = A ? w.A : w.B;
+  auto& op = A ? w.B : w.A;
+  auto& win = t == CEDE ? op : me;
+  auto& los = t == CEDE ? me : op;
+  vector<int> back;
+  for (int k = 0; k < W.NT; k++) {
+    auto& s = G.ts[k];
+    int h = s.hold, l = s.legal;
+    if (h != l && ((has(win, h) && has(los, l)) || (has(los, h) && has(win, l))) && !other(id, h, l)) {
+      if ((t == KEEP || t == CEDE) && has(win, h))
+        s.legal = s.hold;
+      else
+        back.push_back(k);
+    } else if (h == l && (t == WHITE || t == PUPPET) && (has(me, h) || has(op, h))) {
+      auto& b = W.areaBox[k];
+      bool mix = false;
+      for (int y = b[1]; y <= b[3] && !mix; y++)
+        for (int x = b[0]; x <= b[2] && !mix; x++) {
+          int c = y * W.W + x;
+          mix = W.area[c] == k && G.own[c] != l;
+        }
+      if (mix) back.push_back(k);
+    }
+  }
+  for (int k : back) {
+    G.ts[k].hold = G.ts[k].legal;
+    restoreArea(k, G.ts[k].legal);
+  }
+  for (int a : w.A)
+    for (int b : w.B) G.pact[K(a, b)] = G.day() + 365;
+  G.wars.erase(std::find_if(G.wars.begin(), G.wars.end(), [&](const War& x) { return x.id == id; }));
+  rebuildIndex();
+  if (t == PUPPET) setLord(op[0], by);
+  G.tension = std::max(0.f, G.tension - 3);
+  const string res = t == WHITE    ? "with everyone back where they started"
+                     : t == PUPPET ? "with " + G.nat[op[0]].name + " as a puppet of " + G.nat[by].name
+                                   : "with " + G.nat[win[0]].name + " keeping what it took";
+  say("The " + w.name + " ended " + res, 4, W.node[G.nat[w.B[0]].cap], {w.A[0], w.B[0], by});
+  sendHome();
+}
+string offerPeace(int n, int id, Terms t) {
+  auto* w = warById(id);
+  if (!w) return "That war is over";
+  bool A = has(w->A, n);
+  auto& s = A ? w->A : w->B;
+  auto& o = A ? w->B : w->A;
+  if (s[0] != n) return "Only " + G.nat[s[0]].name + ", who leads your side, can make peace";
+  string y;
+  if (!wouldAccept(*w, n, t, &y)) return G.nat[o[0]].name + " said no. " + y;
+  makePeace(id, t, n);
+  return "";
+}
+void annex(int n, int by, int how) {  // 0 take everything, 1 keep what is held, 2 puppet
+  vector<int> foes = enemiesOf(n);
+  if (how == 0) {
+    for (int t = 0; t < W.NT; t++) {
+      auto& s = G.ts[t];
+      if (s.legal == n) {
+        if (!has(foes, s.hold)) s.hold = (uint16_t)by;
+        s.legal = s.hold;
+        restoreArea(t, s.hold);
+      } else if (s.hold == n) {
+        s.hold = G.nat[s.legal].alive ? s.legal : (uint16_t)by;
+        restoreArea(t, s.hold);
+      }
+    }
+    die(n);
+    sendHome();
+    return;
+  }
+  bool left = false;
+  for (auto& s : G.ts) left |= s.legal == n && s.hold == n;
+  for (int t = 0; t < W.NT; t++) {
+    auto& s = G.ts[t];
+    if (s.legal == n && has(foes, s.hold)) {
+      if (how == 2 || (!left && t == G.nat[n].cap))
+        s.hold = (uint16_t)n, restoreArea(t, n);
+      else
+        s.legal = s.hold;
+    } else if (s.hold == n && s.legal != n) {
+      s.hold = G.nat[s.legal].alive ? s.legal : (uint16_t)by;
+      restoreArea(t, s.hold);
+    }
+  }
+  for (int f : foes) G.pact[K(n, f)] = G.day() + 500;
+  for (size_t i = 0; i < G.wars.size();) {
+    auto& w = G.wars[i];
+    for (auto* s : {&w.A, &w.B}) s->erase(std::remove(s->begin(), s->end(), n), s->end());
+    if (w.A.empty() || w.B.empty())
+      G.wars.erase(G.wars.begin() + i);
+    else
+      i++;
+  }
+  rebuildIndex();
+  if (how == 2) setLord(n, by);
+  auto& c = G.nat[n];
+  c.stab = 45;
+  if (G.ts[c.cap].hold != n) {
+    float b = -1;
+    for (int t = 0; t < W.NT; t++)
+      if (G.ts[t].hold == n && worth(t) > b) b = worth(t), c.cap = t;
+    if (b < 0) die(n);
+  }
+  sendHome();
+}
+void warCheck() {
+  for (int n = 0; n < (int)G.nat.size(); n++) {
+    auto& c = G.nat[n];
+    if (!c.alive) continue;
+    bool pend = false;
+    for (auto& a : G.asks) pend |= a.kind == 3 && a.vs == n;
+    if (pend) continue;
+    float all = 0, lost = 0;
+    int own = 0, best = -1;
+    float bw = -1;
+    std::map<int, float> got;
+    for (int t = 0; t < W.NT; t++) {
+      auto& s = G.ts[t];
+      if (s.hold == n) {
+        own++;
+        if (worth(t) > bw) bw = worth(t), best = t;
+      }
+      if (s.legal == n) {
+        all += worth(t);
+        if (s.hold != n && atWar(n, s.hold)) lost += worth(t), got[s.hold] += worth(t);
+      }
+    }
+    if (!inWar(n)) {
+      if (!own)
+        die(n);
+      else if (G.ts[c.cap].hold != n)
+        c.cap = best;
+      continue;
+    }
+    bool army = false;
+    for (auto& u : G.units)
+      if (u.nat == n && !u.dead) {
+        army = true;
+        break;
+      }
+    if (c.kind) {
+      if (!own && !army)
+        die(n);
+      else if (own && G.ts[c.cap].hold != n)
+        c.cap = best;
+      continue;
+    }
+    float f = all > 0 ? lost / all : 1;
+    bool cap = G.ts[c.cap].hold != n;
+    if (!((cap && f > .5f && n != G.player) || f > .82f || !own)) continue;
+    int v = -1;
+    for (auto& g : got)
+      if (v < 0 || g.second > got[v]) v = g.first;
+    if (v < 0) {
+      if (!own) die(n);
+      continue;
+    }
+    say(c.name + " surrendered to " + G.nat[v].name, 3, W.node[c.cap], {n, v});
+    if (v == G.player)
+      ask(3, v, n, -1, c.name + " surrenders", "What happens to the country?",
+          {"Take all of it", "Keep what I hold", "Make it a puppet"});
+    else {
+      float r = rnd();
+      annex(n, v, c.kind ? 0 : r < .35f ? 0 : r < .75f ? 1 : 2);
+    }
+  }
+  for (size_t i = 0; i < G.wars.size(); i++) {
+    War w = G.wars[i];
+    if ((G.day() + w.id) % 14) continue;
+    int L[2] = {w.A[0], w.B[0]};
+    for (int k = 0; k < 2; k++) {
+      int x = L[k], y = L[1 - k];
+      if (x == G.player) continue;
+      float sc = warScore(w, k == 0), mo = (G.day() - w.since) / 30.f;
+      if (mo < 2) continue;
+      if (G.nat[x].kind || G.nat[y].kind) mo *= .4f;
+      int t = -1;
+      if (sc < -24 && rnd() < .35f && !G.nat[x].kind)
+        t = CEDE;
+      else if (sc > 25 && mo > 5 && rnd() < .25f)
+        t = KEEP;
+      else if ((mo > 7 || G.nat[x].stab < 28) && std::fabs(sc) < 12 && rnd() < .3f)
+        t = WHITE;
+      if (t < 0) continue;
+      if (y == G.player) {
+        static const char* tx[] = {"Everyone goes back to where they started.", "They keep the land they have taken from you.",
+                                   "", "You keep all the land you have taken."};
+        ask(1, x, y, w.id, G.nat[x].name + " wants peace", tx[t], {"Accept", "Keep fighting"}, t);
+        break;
+      }
+      if (wouldAccept(w, x, (Terms)t)) {
+        makePeace(w.id, (Terms)t, x);
+        i--;
+        break;
+      }
+    }
+  }
+}
+string makeDeal(int n, int o, int what) {  // 0 trade, 1 non-aggression, 2 alliance, 3 envoys, 4 money, 5 threaten, 6 case for
+                                           // war, 7 break ties, 8 ask for land access is part of alliance, 9 arms
+  auto& N = G.nat[n];
+  auto& O = G.nat[o];
+  vector<Reason> w;
+  float op = opinion(o, n, &w);
+  auto worst = [&]() {
+    std::sort(w.begin(), w.end(), [](const Reason& a, const Reason& b) { return a.v < b.v; });
+    return w.size() && w[0].v < 0 ? ". Their reason: " + w[0].t : string(". You have too little in common");
+  };
+  if (atWar(n, o) && what != 5) return "You are at war with them";
+  switch (what) {
+    case 0:
+      if (G.trade[n * MAXN + o]) {
+        setTrade(n, o, false);
+        addHist(n, o, -8);
+        return "";
+      }
+      if (op < 2 && !(G.freeAll && n == G.player)) return O.name + " won't trade" + worst();
+      setTrade(n, o, true);
+      addHist(n, o, 4);
+      return "";
+    case 1:
+      if (pacted(n, o)) return "Already in force";
+      if (op < -12) return O.name + " refused" + worst();
+      G.pact[K(n, o)] = G.day() + 730;
+      addHist(n, o, 4);
+      return "";
+    case 2:
+      if (allied(n, o)) return "Already allies";
+      if (O.lord >= 0) return O.name + " answers to " + G.nat[O.lord].name;
+      if (op < 32) return O.name + " refused" + worst();
+      for (int e : enemiesOf(n))
+        if (allied(e, o)) return O.name + " is allied with your enemy " + G.nat[e].name;
+      setAlly(n, o, true);
+      rebuildIndex();
+      say(N.name + " and " + O.name + " signed an alliance", 4, W.node[O.cap], {n, o});
+      return "";
+    case 3: {
+      if (N.envoy > 0) return "Your envoys are busy for " + std::to_string(N.envoy) + " more days";
+      float c = std::max(1.f, N.income);
+      if (N.money < c && !G.freeAll) return "Not enough money";
+      N.money -= G.freeAll ? 0 : c;
+      N.envoy = 10;
+      addHist(n, o, 11);
+      return "";
+    }
+    case 4: {
+      float c = float(std::max(2., N.money * .2));
+      if (N.money < c) return "Not enough money";
+      N.money -= c;
+      O.money += c;
+      addHist(n, o, std::min(30.f, 6 + c / std::max(.3f, O.income) * 1.5f));
+      return "";
+    }
+    case 5:
+      addHist(n, o, -18);
+      G.tension += 1;
+      return "";
+    case 6: {
+      float c = std::max(2.f, N.income * 2);
+      if (N.claim.count(o)) return N.claim[o] > G.day() ? "Your people are still building it" : "Your case is ready";
+      if (N.money < c && !G.freeAll) return "Not enough money";
+      N.money -= G.freeAll ? 0 : c;
+      N.claim[o] = G.day() + 30;
+      addHist(n, o, -8);
+      return "";
+    }
+    case 7:
+      if (O.lord == n) {
+        O.lord = -1;
+        addHist(n, o, 25);
+        return "";
+      }
+      setAlly(n, o, false);
+      for (auto& b : G.blocs)
+        if (has(b.m, n) && has(b.m, o)) {
+          for (int m : b.m)
+            if (m != n) setAlly(n, m, false), addHist(n, m, -15);
+          b.m.erase(std::remove(b.m.begin(), b.m.end(), n), b.m.end());
+          say(N.name + " left " + b.name, 5, W.node[N.cap], {n});
+        }
+      addHist(n, o, -25);
+      rebuildIndex();
+      return "";
+    case 9: {
+      float q = N.stock[RIFLE] * .2f, s = N.stock[SHELL] * .2f;
+      if (q < 200) return "You have too few rifles to send";
+      N.stock[RIFLE] -= q;
+      N.stock[SHELL] -= s;
+      O.stock[RIFLE] += q;
+      O.stock[SHELL] += s;
+      addHist(n, o, 14);
+      if (O.kind && O.sponsor < 0) O.sponsor = n;
+      return "";
+    }
+  }
+  return "";
+}
+void answer(int id, int opt) {
+  auto it = std::find_if(G.asks.begin(), G.asks.end(), [&](const Ask& a) { return a.id == id; });
+  if (it == G.asks.end()) return;
+  Ask a = *it;
+  G.asks.erase(it);
+  int n = G.player;
+  if (n < 0) return;
+  auto& N = G.nat[n];
+  auto* w = warById(a.war);
+  switch (a.kind) {
+    case 0:
+      if (!opt && w && (has(w->A, a.from) || has(w->B, a.from)))
+        joinWar(*w, n, has(w->A, a.from));
+      else if (opt) {
+        addHist(n, a.from, a.data ? -10 : -35);
+        if (!a.data) {
+          setAlly(n, a.from, false);
+          rebuildIndex();
+        }
+      }
+      break;
+    case 1:
+      if (!opt && w) makePeace(a.war, (Terms)a.data, a.from);
+      break;
+    case 2:
+      if (!opt)
+        makeDeal(a.from, n, a.data);
+      else
+        addHist(n, a.from, -5);
+      break;
+    case 3:
+      if (G.nat[a.vs].alive) annex(a.vs, n, opt);
+      break;
+    case 5:
+      if (opt < (int)a.fx.size()) {
+        auto& f = a.fx[opt];
+        float k = 4 + N.income * 7;
+        N.money += f[0] * k;
+        N.stab += f[1];
+        N.men += f[2];
+        N.steel += f[3];
+        N.happy[WORKERS] = clampv(N.happy[WORKERS] + f[4], 0.f, 1.f);
+        N.happy[MILITARY] = clampv(N.happy[MILITARY] + f[5], 0.f, 1.f);
+        if (N.money < 0) N.debt -= N.money, N.money = 0;
+      }
+      break;
+    case 6:
+      if (a.data < (int)N.figs.size()) {
+        auto f = N.figs[a.data];
+        if (!opt)
+          setPolicy(n, f.wantPol, f.wantOpt);
+        else {
+          N.figs[a.data].loyalty = std::max(0.f, f.loyalty - .2f);
+          N.happy[f.cls] = std::max(0.f, N.happy[f.cls] - .05f * f.power * 2);
+        }
+      }
+      break;
+  }
+}
+static void events() {
+  if (G.player < 0 || G.asks.size() || G.day() % 60 || rnd() > .8f) return;
+  struct E {
+    const char *t, *x, *a, *b;
+    std::array<float, 6> fa, fb;
+  };
+  static const E ev[] = {{"Harvest failure",
+                          "Drought has ruined crops across the country and shops are running low.",
+                          "Import food",
+                          "Ration it",
+                          {-1, 0, 0, 0, .04f, 0},
+                          {0, -6, 0, 0, -.08f, 0}},
+                         {"General strike",
+                          "Unions have shut the ports and want better pay.",
+                          "Meet their demands",
+                          "Send in the police",
+                          {-1.2f, 3, 0, 0, .12f, 0},
+                          {0, -7, 0, 0, -.15f, .04f}},
+                         {"Arms dealer",
+                          "A dealer offers surplus steel plate, no questions asked.",
+                          "Buy the lot",
+                          "Walk away",
+                          {-.8f, 0, 0, 45, 0, .04f},
+                          {0, 1, 0, 0, 0, 0}},
+                         {"Barracks scandal",
+                          "A paper has printed photos of rotten food in army kitchens.",
+                          "Pay to fix it",
+                          "Deny everything",
+                          {-.6f, 2, 0, 0, 0, .12f},
+                          {0, -3, 0, 0, 0, -.12f}},
+                         {"Veterans' tour",
+                          "Veterans offer to visit schools and town halls to raise volunteers.",
+                          "Fund the tour",
+                          "Not now",
+                          {-.4f, 0, 25, 0, 0, .05f},
+                          {0, 0, 0, 0, 0, -.02f}},
+                         {"Bank wobble",
+                          "A major lender is close to collapse.",
+                          "Bail it out",
+                          "Let it fail",
+                          {-1.8f, 2, 0, 0, -.03f, 0},
+                          {-.3f, -9, 0, 0, -.05f, 0}},
+                         {"Championship win",
+                          "The national team has won it all and the streets are full.",
+                          "Declare a holiday",
+                          "Back to work",
+                          {-.4f, 6, 0, 0, .08f, 0},
+                          {0, 2, 0, 0, -.02f, 0}}};
+  auto& e = ev[rint_(7)];
+  Ask a;
+  a.id = G.uid++;
+  a.kind = 5;
+  a.title = e.t;
+  a.text = e.x;
+  a.opts = {e.a, e.b};
+  a.fx = {e.fa, e.fb};
+  G.asks.push_back(a);
+}
+
+/* ---------- factions you invent ---------- */
+void giveTown(int t, int n) {
+  auto& s = G.ts[t];
+  int o = s.hold;
+  s.hold = s.legal = (uint16_t)n;
+  restoreArea(t, n);
+  auto& c = G.nat[n];
+  if (!c.alive) {
+    c.alive = true;
+    c.cap = t;
+    c.money = 40;
+    c.men = 50;
+    c.oil = 40;
+    c.steel = 40;
+    c.stab = 60;
+    c.stock[RIFLE] = 6000;
+    c.stock[SHELL] = 4000;
+    c.stock[TRUCK] = 200;
+    if (c.temps.empty()) templates(c);
+  }
+  if (G.nat[o].cap == t) {
+    float b = -1;
+    for (int k = 0; k < W.NT; k++)
+      if (G.ts[k].hold == o && worth(k) > b) b = worth(k), G.nat[o].cap = k;
+  }
+}
+void paint(V2 p, float r, int n) {
+  int k = int(r * W.G) + 1, c0 = W.cell(p);
+  if (c0 < 0) return;
+  int cx = c0 % W.W, cy = c0 / W.W;
+  for (int y = std::max(0, cy - k); y <= std::min(W.H - 1, cy + k); y++)
+    for (int x = std::max(0, cx - k); x <= std::min(W.W - 1, cx + k); x++) {
+      int c = y * W.W + x;
+      if (G.own[c] == SEA || (x - cx) * (x - cx) + (y - cy) * (y - cy) > k * k) continue;
+      int t = W.area[c];
+      if (W.cell(W.town[t].p) == c && G.ts[t].hold != n) {
+        int o = G.ts[t].hold;
+        G.ts[t].hold = G.ts[t].legal = (uint16_t)n;
+        if (!G.nat[n].alive) {
+          giveTown(t, n);
+          restoreArea(t, o);
+        }
+      }
+      setCell(c, (uint16_t)n);
+    }
+}
+int createFaction(const FactionSpec& s, string& err) {
+  if (s.name.empty()) {
+    err = "Give it a name";
+    return -1;
+  }
+  if (s.town < 0) {
+    err = "Pick a home town on the map";
+    return -1;
+  }
+  int id = -1;
+  for (size_t i = 0; i < G.nat.size(); i++)
+    if (!G.nat[i].alive && G.nat[i].flag < 0) {
+      id = (int)i;
+      break;
+    }
+  if (id < 0) {
+    if ((int)G.nat.size() >= MAXN - 2) {
+      err = "The world is full of factions already";
+      return -1;
+    }
+    G.nat.push_back(Nation());
+    id = (int)G.nat.size() - 1;
+  }
+  int h = G.ts[s.town].hold;
+  auto& H = G.nat[h];
+  Nation n;
+  n.name = s.name;
+  n.code = "F" + std::to_string(id);
+  n.cont = H.cont;
+  n.custom = s.flag;
+  std::copy(s.col, s.col + 3, n.col);
+  n.kind = s.kind;
+  n.ideo = s.ideo;
+  n.cap = s.town;
+  n.host = h;
+  n.sponsor = s.sponsor;
+  n.alive = true;
+  n.q = s.kind == STATE ? H.q * .95f : clampv(H.q * .8f, .65f, .95f);
+  n.wage = s.kind == STATE ? H.wage : std::min(.25f, H.wage);
+  n.stab = s.kind == STATE ? 60 : 72;
+  n.aggr = .5f;
+  n.seq[0] = s.kind ? 5 : 3 + s.force / 2;
+  std::copy(H.pol, H.pol + POLN, n.pol);
+  if (s.ideo == RELIGIOUS) n.pol[4] = 2;
+  if (s.ideo == SOCIALIST) n.pol[2] = 0, n.pol[6] = 2;
+  if (s.kind) n.draft = 2;
+  for (int k = 0; k < (int)G.nat.size(); k++) {
+    G.hist[K(id, k)] = (int8_t)(k == id ? 0 : clampv(-hist(h, k) * .35f + (s.kind == MILITANT ? -12 : 0), -60.f, 40.f));
+    setAlly(id, k, false);
+    setTrade(id, k, false);
+    G.pact[K(id, k)] = 0;
+  }
+  n.host = h;
+  people(n);
+  templates(n);
+  G.nat[id] = n;
+  auto& N = G.nat[id];
+  N.happy[MILITARY] = .75f;
+  vector<int> got{s.town};
+  V2 c = W.node[s.town];
+  for (int t = 0; t < W.NT; t++)
+    if (t != s.town && G.ts[t].hold == h && len(W.node[t] - c) <= s.radius) got.push_back(t);
+  float st = 0;
+  for (int t : got) {
+    auto& x = G.ts[t];
+    x.hold = (uint16_t)id;
+    x.core = (uint16_t)id;
+    if (s.kind == STATE) x.legal = (uint16_t)id;
+    x.unrest = .05f;
+    st += W.town[t].money;
+  }
+  N.start = std::max(.03f, st);
+  N.pop = 0;
+  for (int t : got) N.pop += W.town[t].pop;
+  N.gdp0 = std::max(.3f, H.gdp * st / std::max(.01f, H.start));
+  if (s.kind != STATE) G.ts[s.town].legal = (uint16_t)id;
+  G.ts[s.town].b[B_DEPOT] = 1;
+  // a ragged patch of ground around those towns, not whole districts
+  int k = int((s.radius + 1) * W.G) + 2, c0 = W.cell(c), cx = c0 % W.W, cy = c0 / W.W;
+  for (int y = std::max(0, cy - k); y <= std::min(W.H - 1, cy + k); y++)
+    for (int x = std::max(0, cx - k); x <= std::min(W.W - 1, cx + k); x++) {
+      int q = y * W.W + x;
+      if (G.own[q] == SEA || (G.own[q] != h && G.own[q] != id)) continue;
+      float dx = float(x - cx) / W.G, dy = float(y - cy) / W.G, a = std::atan2(dy, dx),
+            r = s.radius + .55f + .45f * std::sin(a * 3 + id) + .3f * std::sin(a * 7 + id * 2) + .15f * std::sin(a * 13);
+      if (dx * dx + dy * dy < r * r) setCell(q, (uint16_t)id);
+    }
+  for (int t : got) {
+    int q = W.cell(W.node[t]);
+    if (q >= 0)
+      for (int dy = -3; dy <= 3; dy++)
+        for (int dx = -3; dx <= 3; dx++) {
+          int z = q + dy * W.W + dx;
+          if (z >= 0 && z < (int)G.own.size() && G.own[z] == h && dx * dx + dy * dy < 11) setCell(z, (uint16_t)id);
+        }
+  }
+  if (h != id && H.cap == s.town) {
+    float b = -1;
+    for (int t = 0; t < W.NT; t++)
+      if (G.ts[t].hold == h && worth(t) > b) b = worth(t), H.cap = t;
+  }
+  if (s.kind == UPRISING) {
+    int turned = 0;
+    for (auto& u : G.units)
+      if (!u.dead && u.nat == h && len(u.p - c) < s.radius * 1.3f && turned < s.force / 2 + 1 && rnd() < .55f) {
+        u.nat = id;
+        u.mode = s.play ? DEFEND : ATTACK;
+        u.org = .7f;
+        u.path.clear();
+        turned++;
+      }
+  }  // some of the garrison changes sides
+  for (auto& u : G.units)
+    if (!u.dead && u.nat == h) {
+      u.org *= len(u.p - c) < s.radius * 3 ? .35f : .8f;
+      u.rest = true;
+    }
+  H.stab = std::max(5.f, H.stab - 12);  // the old army is caught off guard
+  for (int i = 0; i < s.force; i++) {
+    int ti = s.kind == STATE ? (i % 4 == 1 ? 3 : i % 5 == 4 ? 1 : 0) : s.kind == MILITANT ? (i % 3 == 2 ? 2 : i % 2) : i % 2;
+    auto& u = addUnit(id, N.temps[ti], got[i % got.size()]);
+    u.org = .9f;
+    u.mode = s.play ? DEFEND : ATTACK;
+  }
+  rebuildIndex();
+  N.money = 14 + s.force * 2;
+  N.men = 30 + N.pop * 8;
+  N.oil = 60;
+  N.steel = 60;
+  N.stock[RIFLE] = 4000 + s.force * 900;
+  N.stock[SHELL] = 5000 + s.force * 1300;
+  N.stock[TRUCK] = 200 + s.force * 25;
+  N.stock[DRONE] = 60;
+  if (s.kind == STATE) {
+    N.stock[AFV] = 60;
+    N.stock[TANK] = 30;
+    N.stock[GUN] = 40;
+    N.stock[AA] = 10;
+  }
+  economy();
+  lines(N, std::max(3, N.facs));
+  if (s.sponsor >= 0 && s.sponsor != h) G.hist[K(id, s.sponsor)] = 60;
+  say(s.name + " has declared " +
+          (s.kind == STATE      ? "independence from "
+           : s.kind == UPRISING ? "an uprising against "
+                                : "a fight against ") +
+          H.name,
+      3, c, {id, h});
+  if (s.war) {
+    War w;
+    w.id = G.uid++;
+    w.since = G.day();
+    w.A = {id};
+    w.B = {h};
+    w.name = s.name + (s.kind == STATE ? " war of independence" : s.kind == UPRISING ? " uprising" : " insurgency");
+    G.wars.push_back(w);
+    rebuildIndex();
+  } else
+    G.pact[K(id, h)] = G.day() + 180;
+  sendHome();
+  if (s.play) playAs(id);
+  return id;
+}
+void playAs(int n) {
+  for (auto& u : G.units) {
+    if (u.nat == G.player) u.mode = ATTACK;
+    if (u.nat == n) u.mode = DEFEND;
+  }
+  G.player = n;
+  G.asks.clear();
+  G.over = false;
+  supplyLines.clear();
+  if (n >= 0) supplyNet(n);
+}
+
+/* ---------- the AI ---------- */
+void aiCommand(int n) {
+  auto& N = G.nat[n];
+  vector<Unit*> all;
+  for (auto& u : G.units)
+    if (u.nat == n && !u.dead && u.mode != MANUAL) all.push_back(&u);
+  if (all.empty()) return;
+  struct Front {
+    int from, to;
+    float need, have = 0, foe = 0;
+    bool enemyTown;
+  };
+  vector<Front> F;
+  std::unordered_map<int, vector<Unit*>> foeAt, ownAt;
+  for (auto& u : G.units)
+    if (!u.dead) {
+      int t = u.e >= 0 && u.t > .5f ? (W.edge[u.e].a == u.a ? W.edge[u.e].b : W.edge[u.e].a) : u.a;
+      if (atWar(n, u.nat))
+        foeAt[t].push_back(&u);
+      else if (friendly(n, u.nat))
+        ownAt[u.path.empty() ? t : u.path.back()].push_back(&u);
+    }
+  std::unordered_map<int, int> best;
+  for (auto& e : W.edge) {
+    if (e.sea) continue;
+    for (int k = 0; k < 2; k++) {
+      int a = k ? e.b : e.a, b = k ? e.a : e.b;
+      if (friendly(n, hold(a)) && atWar(n, hold(b))) F.push_back({a, b, 0, 0, 0, true});
+    }
+  }
+  auto defs = [&](int t) {
+    float s = 0;
+    auto i = foeAt.find(t);
+    if (i != foeAt.end())
+      for (auto* u : i->second) s += unitDef(*u);
+    return s * (1 + .5f * W.town[t].rough + .15f * G.ts[t].b[B_FORT]);
+  };
+  std::unordered_map<int, float> need;
+  std::unordered_map<int, vector<int>> tgt;
+  for (auto& f : F) {
+    float d = 0;
+    auto i = foeAt.find(f.to);
+    if (i != foeAt.end()) d = (float)i->second.size();
+    need[f.from] = std::max(need[f.from], 1 + d * .7f + (G.ts[f.from].hold == n ? .5f : 0) + (f.from == N.cap ? 3 : 0) +
+                                              3 / (1 + len(W.node[f.from] - W.node[N.cap]) * W.kmPer(W.node[N.cap].y) / 120) +
+                                              worth(f.from) * .5f);
+    tgt[f.from].push_back(f.to);
+  }
+  std::unordered_map<int, float> load;
+  for (auto& [t, l] : ownAt) load[t] = (float)l.size();
+  std::unordered_map<int, int> claim;
+  for (auto* u : all) {
+    if (u->fight == 1 || u->rest || u->org < .45f || !u->path.empty() || (u->e >= 0 && W.edge[u->e].sea) || u->a >= W.NT)
+      continue;
+    int at = u->e >= 0 && u->t > .5f ? (W.edge[u->e].a == u->a ? W.edge[u->e].b : W.edge[u->e].a) : u->a;
+    if (u->e < 0 && atWar(n, hold(at))) continue;  // clearing the city they stand in
+    auto it = tgt.find(at);
+    if (u->fight == 2) continue;
+    if (it != tgt.end()) {
+      if (u->mode == ATTACK && u->org > .62f && u->hp > .4f && u->sup > .38f) {
+        int pick = -1;
+        float bs = 0;
+        for (int q : it->second) {
+          float d = defs(q);
+          if (d <= 0 && claim[q]) continue;
+          float m = 0;
+          for (auto& a : W.adj[q])
+            if (!W.edge[a.e].sea) {
+              auto o = ownAt.find(a.to);
+              if (o != ownAt.end())
+                for (auto* x : o->second)
+                  if (x->org > .45f) m += unitAtk(*x);
+            }
+          float r = d > 0 ? m / d : 9, bar = N.kind ? 1.35f : n == G.player ? 1.2f : 1.02f + (n % 5) * .07f;
+          if (r < bar) continue;
+          float g = (.02f + worth(q)) * std::min(r, 3.f) * (G.ts[q].legal == n ? 2 : 1) * (q == G.nat[hold(q)].cap ? 3 : 1) *
+                    (G.ts[q].b[B_DEPOT] ? 1.6f : 1) / (1 + W.town[q].rough);
+          if (g > bs) bs = g, pick = q;
+        }
+        bool lone = false;
+        if (pick >= 0 && load[at] < 2)
+          for (int q : it->second)
+            if (q != pick && defs(q) > unitDef(*u) * .5f) lone = true;  // never open a gate behind you
+        if (pick >= 0 && !lone && orderTown(*u, pick)) {
+          claim[pick]++;
+          load[at]--;
+          continue;
+        }
+      }
+      if (load[at] <= need[at] + 1.5f) {
+        if (u->e < 0 && u->mode != MANUAL && !it->second.empty()) {
+          int q = it->second[u->id % it->second.size()];
+          int e = -1;
+          for (auto& a : W.adj[at])
+            if (a.to == q && !W.edge[a.e].sea) e = a.e;
+          if (e >= 0 && W.edge[e].km > 26 && defs(q) > 0) {
+            u->path = {q};
+            u->stop = .27f;
+          }
+        }
+        continue;
+      }  // hold forward, on the road between the towns
+    }
+    if (F.empty()) continue;
+    float bs = 1e9f;
+    int b = -1;
+    for (auto& [t, nd] : need) {
+      float d = len(W.node[t] - u->p) * W.kmPer(u->p.y), c = d + load[t] / nd * 190;
+      if (c < bs && t != at) bs = c, b = t;
+    }
+    if (b >= 0 && bs < 9000 && orderTown(*u, b, u->mode == DEFEND)) {
+      bool ok = true, sea = false;
+      for (int q : u->path) {
+        if (q < W.NT && atWar(n, hold(q))) ok = false;
+        sea |= q >= W.NT;
+      }
+      float en = 0;
+      if (sea)
+        for (int j : enemiesOf(n)) en += G.nat[j].navy;
+      if (!ok || (sea && en > N.navy * 1.6f + 2)) {
+        u->path.clear();
+        need[b] *= .6f;
+      } else
+        load[b]++, load[at]--;
+    }
+  }
+  if (!F.empty() || rnd() > .25f || N.kind) return;
+  float en = 0;
+  for (int j : enemiesOf(n)) en += G.nat[j].navy;
+  if (N.navy + 1 < en * .7f) return;
+  vector<Unit*> go;
+  for (auto* u : all)
+    if (u->mode == ATTACK && u->path.empty() && u->e < 0 && u->a < W.NT && u->org > .8f && u->hp > .75f && go.size() < 6)
+      go.push_back(u);
+  if (go.size() < 2) return;
+  float bs = 1e18f;
+  int b = -1;
+  for (int t = 0; t < W.NT; t++)
+    if (W.link[t].size() && atWar(n, hold(t))) {
+      float s = len(W.node[t] - go[0]->p) * (1 + defs(t) / 60) * (.8f + rnd() * .5f);
+      if (s < bs) bs = s, b = t;
+    }
+  if (b < 0 || (len(W.node[b] - go[0]->p) * W.kmPer(go[0]->p.y) > 2500 && N.navy < 5)) return;
+  for (auto* u : go) orderTown(*u, b);
+}
+void aiThink(int n) {
+  auto& c = G.nat[n];
+  bool w = inWar(n);
+  if (c.oil < 15 && c.money > 5) trade(n, 0, std::min(15.f, float(c.money) * .3f));
+  if (c.steel < 15 && c.money > 8) trade(n, 1, std::min(15.f, float(c.money) * .3f));
+  if (c.stock[SHELL] < c.want[SHELL] * .25f && c.money > 6) trade(n, 2, float(c.money) * .2f / .014f);
+  if (c.oil > 200 && c.oilDay > c.oilUse) trade(n, 0, -60);
+  if (c.steel > 260) trade(n, 1, -80);
+  c.draft = w ? (c.men < 20 ? 3 : 2) : c.kind ? 2 : 0;
+  c.spend[4] = w ? .8f : .5f;
+  if (c.stab < 40)
+    c.spend[0] = .7f, c.tax[0] = .27f;
+  else if (c.lastNet < 0)
+    c.tax[0] = std::min(.4f, c.tax[0] + .02f), c.spend[0] = std::max(.3f, c.spend[0] - .05f);
+  else if (c.money > c.income * 60)
+    c.tax[0] = std::max(.28f, c.tax[0] - .01f);
+  if (rnd() < .4f && c.lines.size()) {
+    float worstR = 9;
+    int wi = -1, bi = 0;
+    float bestR = -1;
+    for (size_t i = 0; i < c.lines.size(); i++) {
+      float r = c.stock[c.lines[i].eq] / std::max(1.f, c.want[c.lines[i].eq]);
+      if (r < worstR) worstR = r, wi = (int)i;
+      if (r > bestR && c.lines[i].fac > 0) bestR = r, bi = (int)i;
+    }
+    if (wi >= 0 && wi != bi && c.lines[bi].fac > 0) c.lines[bi].fac--, c.lines[wi].fac++;
+    int used = 0;
+    for (auto& l : c.lines) used += l.fac;
+    if (used < c.facs && wi >= 0) c.lines[wi].fac += c.facs - used;
+  }
+  int k = brigades(n), cap = brigadeCap(n);
+  if ((c.lastNet > 0 || w) && c.train.size() < (w ? 4u : 1u) && k < cap * (w ? 1.f : .7f) && c.temps.size()) {
+    float r = rnd();
+    int t = c.kind                   ? rint_(3)
+            : r < .45f               ? 0
+            : r < .6f                ? 3
+            : r < .75f && c.q > .85f ? 1
+            : r < .85f && c.q > .9f  ? 2
+            : r < .93f               ? 4
+                                     : 6;
+    if (recruit(n, c.temps[std::min<int>(t, (int)c.temps.size() - 1)], c.cap).size()) recruit(n, c.temps[c.kind ? 0 : 6], c.cap);
+  }
+  if (c.res < 0 && c.money > techCost(n, 0) * 1.5f) research(n, rint_(6));
+  if (!w && c.money > 25 && rnd() < .4f) {
+    vector<int> l = townsOf(n);
+    if (l.size())
+      build(n, l[rint_((int)l.size())], rnd() < .5f ? B_CIV : rnd() < .5f ? B_FACTORY : rnd() < .5f ? B_MINE : B_WELL);
+  }
+  if (w && c.money > 15 && rnd() < .25f) {
+    auto l = townsOf(n);
+    for (int i = 0; i < 6 && l.size(); i++) {
+      int t = l[rint_((int)l.size())];
+      bool edge = false;
+      for (auto& a : W.adj[t])
+        if (a.to < W.NT && atWar(n, hold(a.to))) edge = true;
+      if (edge) {
+        build(n, t, rnd() < .6f ? B_FORT : B_DEPOT);
+        break;
+      }
+    }
+  }
+  vector<int> nb;
+  {
+    static vector<vector<int>> NB;
+    static int d = -99;
+    if (G.day() - d > 9 || d > G.day() || NB.size() != G.nat.size()) {
+      d = G.day();
+      NB.assign(G.nat.size(), {});
+      for (auto& e : W.edge)
+        if (!e.sea) {
+          int a = hold(e.a), b = hold(e.b);
+          if (a != b) {
+            if (!has(NB[a], b)) NB[a].push_back(b);
+            if (!has(NB[b], a)) NB[b].push_back(a);
+          }
+        }
+    }
+    nb = NB[n];
+  }
+  if (nb.size() && rnd() < .5f) addHist(n, nb[rint_((int)nb.size())], (rnd() - .5f) * 14 - G.tension * .03f * (.5f + c.aggr));
+  if (rnd() < .06f) {
+    int o = nb.size() && rnd() < .6f ? nb[rint_((int)nb.size())] : rint_((int)G.nat.size());
+    if (o != n && G.nat[o].alive && !atWar(n, o)) {
+      float r = opinion(n, o);
+      if (r > 12 && !G.trade[n * MAXN + o]) {
+        if (o == G.player)
+          ask(2, n, o, -1, c.name + " offers trade", "Both countries would earn more every day.", {"Sign", "Decline"}, 0);
+        else
+          makeDeal(n, o, 0);
+      } else if (r > 48 && !allied(n, o) && c.lord < 0 && G.nat[o].lord < 0) {
+        int f = 0;
+        for (int j = 0; j < (int)G.nat.size(); j++) f += j != n && allied(n, j);
+        if (f < 5) {
+          if (o == G.player)
+            ask(2, n, o, -1, c.name + " offers an alliance", "You would defend each other if attacked.", {"Sign", "Decline"}, 2);
+          else
+            makeDeal(n, o, 2);
+        }
+      } else if (r < -30 && G.nat[o].kind == STATE)
+        for (auto& x : G.nat)
+          if (x.alive && x.kind && x.host == o && x.sponsor < 0) {
+            x.sponsor = n;
+            if (o == G.player || &x == &G.nat[std::max(0, G.player)])
+              say(c.name + " is now arming " + x.name, 3, W.node[x.cap], {o, int(&x - G.nat.data())});
+            break;
+          }
+    }
+  }
+  if (!G.aiWars || w || c.kind || c.lord >= 0 || G.day() < 25 || c.stab < 36 ||
+      rnd() > .17f * c.aggr * G.aiAggr * (1 + G.tension / 60))
+    return;
+  int b = -1;
+  float bs = 1.25f;
+  if (rnd() < .3f) {
+    int o = rint_((int)G.nat.size());
+    if (hist(n, o) < -30 && c.navy > 2) nb.push_back(o);
+  }
+  for (int o : nb) {
+    if (o == n || !G.nat[o].alive || allied(n, o) || pacted(n, o)) continue;
+    float op = opinion(n, o);
+    if (op > -14 - 12 / std::max(.4f, G.aiAggr) || (c.ideo == DEMOCRACY && G.nat[o].ideo == DEMOCRACY && op > -55)) continue;
+    float d = power(o);
+    for (int j : wouldJoin(n, o)) d += power(j) * .7f;
+    float r = power(n) / std::max(1.f, d) * (1 - op / 200) * (inWar(o) ? 1.3f : 1);
+    if (r > bs) bs = r, b = o;
+  }
+  if (b >= 0) declareWar(n, b);
+}
+static void aiAir(int n) {
+  for (auto& s : G.squads)
+    if (s.nat == n && s.kind != 0 && s.kind != 2 && s.base >= 0 && rnd() < .3f) {
+      if (rnd() < .5f) {
+        s.mission = M_CAS;
+        continue;
+      }
+      int b = -1;
+      float bs = 1e9f;
+      for (int t = 0; t < W.NT; t++)
+        if (atWar(n, hold(t)) && (G.ts[t].b[B_DEPOT] || G.ts[t].b[B_FACTORY] || G.ts[t].b[B_AIRBASE])) {
+          float d = len(W.node[t] - W.node[s.base]) * (.7f + rnd() * .6f);
+          if (d < bs) bs = d, b = t;
+        }
+      if (b >= 0) {
+        s.mission = M_STRIKE;
+        s.target = b;
+      }
+    }
+}
+
+/* ---------- the clock ---------- */
+void daily() {
+  economy();
+  politics();
+  int d = G.day();
+  if (d % 7 == 3) unrest();
+  if (d % 3 == 0) warCheck();
+  events();
+  G.tension = std::max(0.f, G.tension * .9975f - .01f);
+  removeDead();
+  if (G.day() % 20 == 0)
+    for (auto& c : G.nat)
+      for (auto& [o, day] : c.claim) (void)o, (void)day;
+}
+void step() {
+  G.tick++;
+  moveUnits();
+  fight();
+  territory();
+  airWar();
+  logistics();
+  if (G.tick % TICKS == 0)
+    daily();
+  else if (G.tick % 4 == 0)
+    removeDead();
+  int N = (int)G.nat.size(), d = G.day();
+  for (int n = G.tick % TICKS; n < N; n += TICKS) {  // countries think at different hours so no single moment is heavy
+    if (!G.nat[n].alive) continue;
+    bool w = inWar(n);
+    if (n == G.player || (w && (d + n / TICKS) % 3 == 0) || (d + n / TICKS) % 25 == 0) supplyNet(n);
+    if (w && (d + n / TICKS) % 2 == 0 && !(G.freeze && n != G.player)) aiCommand(n);
+    if (n != G.player && !G.freeze && (d + n / TICKS) % 8 == 0) {
+      aiThink(n);
+      if (w) aiAir(n);
+    }
+  }
+}
+
+/* ---------- saving ---------- */
+struct Ar {
+  FILE* f;
+  bool out;
+  bool ok = true;
+  void raw(void* p, size_t n) {
+    if (n && ok && (out ? fwrite(p, 1, n, f) : fread(p, 1, n, f)) != n) ok = false;
+  }
+  template <class T>
+  std::enable_if_t<std::is_trivially_copyable_v<T>> io(T& v) {
+    raw(&v, sizeof v);
+  }
+  void io(string& s) {
+    uint32_t n = (uint32_t)s.size();
+    raw(&n, 4);
+    if (n > 1u << 24) {
+      ok = false;
+      return;
+    }
+    s.resize(n);
+    raw(&s[0], n);
+  }
+  template <class T>
+  void io(vector<T>& v) {
+    uint32_t n = (uint32_t)v.size();
+    raw(&n, 4);
+    if (n > 1u << 28) {
+      ok = false;
+      return;
+    }
+    v.resize(n);
+    if constexpr (std::is_trivially_copyable_v<T>)
+      raw(v.data(), n * sizeof(T));
+    else
+      for (auto& x : v) io(x);
+  }
+  template <class A, class B>
+  void io(std::map<A, B>& m) {
+    uint32_t n = (uint32_t)m.size();
+    raw(&n, 4);
+    if (out)
+      for (auto& [a, b] : m) {
+        A k = a;
+        io(k);
+        io(b);
+      }
+    else {
+      m.clear();
+      while (n-- && ok) {
+        A a;
+        B b;
+        io(a);
+        io(b);
+        m[a] = b;
+      }
+    }
+  }
+  void io(Template& t) {
+    io(t.name);
+    io(t.bns);
+  }
+  void io(Figure& f) {
+    io(f.name);
+    io(f.role);
+    io(f.cls);
+    io(f.loyalty);
+    io(f.power);
+    io(f.wantPol);
+    io(f.wantOpt);
+  }
+  void io(Unit& u) {
+    io(u.id);
+    io(u.nat);
+    io(u.no);
+    io(u.name);
+    io(u.bns);
+    io(u.hp);
+    io(u.org);
+    io(u.sup);
+    io(u.xp);
+    io(u.a);
+    io(u.e);
+    io(u.t);
+    io(u.path);
+    io(u.stop);
+    io(u.mode);
+    io(u.p);
+    io(u.ang);
+    io(u.dug);
+    io(u.rest);
+  }
+  void io(Squadron& s) {
+    io(s.id);
+    io(s.nat);
+    io(s.kind);
+    io(s.planes);
+    io(s.ready);
+    io(s.base);
+    io(s.mission);
+    io(s.target);
+    io(s.name);
+  }
+  void io(War& w) {
+    io(w.id);
+    io(w.since);
+    io(w.A);
+    io(w.B);
+    io(w.dead);
+    io(w.name);
+  }
+  void io(Bloc& b) {
+    io(b.name);
+    io(b.m);
+  }
+  void io(Nation::Train& t) {
+    io(t.t);
+    io(t.left);
+    io(t.all);
+    io(t.town);
+  }
+  void io(Hist& h) {
+    io(h.gdp);
+    io(h.men);
+    io(h.land);
+    io(h.dead);
+    io(h.stab);
+    io(h.ammo);
+  }
+  void io(Nation& n) {
+    io(n.code);
+    io(n.name);
+    io(n.cont);
+    io(n.flag);
+    io(n.custom);
+    io(n.alive);
+    io(n.kind);
+    io(n.ideo);
+    io(n.cap);
+    io(n.lord);
+    io(n.host);
+    io(n.sponsor);
+    io(n.col);
+    io(n.q);
+    io(n.pop);
+    io(n.gdp0);
+    io(n.gdp);
+    io(n.wage);
+    io(n.money);
+    io(n.debt);
+    io(n.infl);
+    io(n.fx);
+    io(n.tax);
+    io(n.spend);
+    io(n.income);
+    io(n.men);
+    io(n.oil);
+    io(n.steel);
+    io(n.stock);
+    io(n.lines);
+    io(n.draft);
+    io(n.stab);
+    io(n.tired);
+    io(n.happy);
+    io(n.pol);
+    io(n.figs);
+    io(n.tech);
+    io(n.res);
+    io(n.resLeft);
+    io(n.resAll);
+    io(n.temps);
+    io(n.sites);
+    io(n.train);
+    io(n.navy);
+    io(n.aggr);
+    io(n.lost);
+    io(n.kills);
+    io(n.start);
+    io(n.seq);
+    io(n.cnt);
+    io(n.envoy);
+    io(n.claim);
+    io(n.hist);
+  }
+  void io(Game& g) {
+    io(g.tick);
+    io(g.seed);
+    io(g.player);
+    io(g.uid);
+    io(g.nat);
+    io(g.ts);
+    io(g.units);
+    io(g.squads);
+    io(g.wars);
+    io(g.blocs);
+    io(g.hist);
+    io(g.ally);
+    io(g.trade);
+    io(g.pact);
+    io(g.price);
+    io(g.tension);
+    io(g.aiWars);
+    io(g.freeze);
+    io(g.freeAll);
+    io(g.instant);
+    io(g.aiAggr);
+    vector<uint32_t> r;
+    if (out)
+      for (size_t i = 0; i < g.own.size();) {
+        size_t j = i;
+        while (j < g.own.size() && g.own[j] == g.own[i] && j - i < 65535) j++;
+        r.push_back(uint32_t(g.own[i]) << 16 | uint32_t(j - i));
+        i = j;
+      }
+    io(r);
+    if (!out) {
+      g.own.clear();
+      g.own.reserve(W.area.size());
+      for (uint32_t v : r) g.own.insert(g.own.end(), v & 65535, uint16_t(v >> 16));
+      if (g.own.size() != W.area.size()) ok = false;
+    }
+  }
+};
+bool saveGame(const string& f) {
+  FILE* h = fopen((f + ".tmp").c_str(), "wb");
+  if (!h) return false;
+  Ar a{h, true};
+  uint32_t v = 0x464C5331;
+  a.io(v);
+  a.io(G);
+  bool ok = a.ok;
+  fclose(h);
+  if (!ok) return false;
+  remove(f.c_str());
+  return rename((f + ".tmp").c_str(), f.c_str()) == 0;
+}
+bool loadGame(const string& f, string& err) {
+  FILE* h = fopen(f.c_str(), "rb");
+  if (!h) {
+    err = "No save found";
+    return false;
+  }
+  Ar a{h, false};
+  uint32_t v = 0;
+  a.io(v);
+  Game g;
+  if (v == 0x464C5331) a.io(g);
+  fclose(h);
+  if (v != 0x464C5331 || !a.ok || g.ts.size() != (size_t)W.NT) {
+    err = "That save is from another version or is damaged";
+    return false;
+  }
+  G = std::move(g);
+  G.nat.reserve(MAXN);
+  for (auto& n : G.nat) n.cells = 0;
+  for (uint16_t c : G.own)
+    if (c != SEA) G.nat[c].cells++;
+  rebuildIndex();
+  economy();
+  allDirty = true;
+  dirtyBlocks.clear();
+  supplyLines.clear();
+  if (G.player >= 0) supplyNet(G.player);
+  return true;
+}

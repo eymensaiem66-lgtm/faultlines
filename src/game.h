@@ -1,0 +1,435 @@
+// Fault Lines - shared types. The simulation knows nothing about drawing; the interface reads it and calls the actions.
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+using std::string;
+using std::vector;
+struct V2 {
+  float x = 0, y = 0;
+};
+inline V2 operator+(V2 a, V2 b) { return {a.x + b.x, a.y + b.y}; }
+inline V2 operator-(V2 a, V2 b) { return {a.x - b.x, a.y - b.y}; }
+inline V2 operator*(V2 a, float k) { return {a.x * k, a.y * k}; }
+inline float len(V2 a) { return std::sqrt(a.x * a.x + a.y * a.y); }
+inline float dot(V2 a, V2 b) { return a.x * b.x + a.y * b.y; }
+template <class T>
+T clampv(T v, T a, T b) {
+  return v < a ? a : v > b ? b : v;
+}
+
+constexpr int TICKS = 12;        // ticks per day, two hours each
+constexpr uint16_t SEA = 65535;  // control grid value for water
+constexpr int MAXN = 256;        // countries plus every faction you create
+
+/* ---------- fixed world ---------- */
+struct Town {
+  int nat;
+  V2 p;
+  string name;
+  float money, men, oil, steel, rough, pop;
+  bool factory = false;
+};
+struct Edge {
+  int a, b;
+  uint8_t lvl;
+  bool rail, sea;
+  float km;
+  vector<V2> pts, rpts;
+  vector<float> cum, rcum;
+};
+struct Adj {
+  int to, e;
+};
+struct World {
+  int G = 3, W = 0, H = 0;
+  float U = 225, y0 = 0;
+  int nx = 16, ny = 8, NT = 0, NN = 0;
+  vector<Town> town;
+  vector<V2> node;
+  vector<Edge> edge;
+  vector<vector<Adj>> adj;
+  vector<uint16_t> area;
+  vector<vector<int>> link;
+  vector<std::array<int16_t, 2>> base, hd;
+  vector<vector<int>> areaBox;  // grid bounds of each town's land
+  vector<int> byPop;
+  vector<uint8_t> isCap;
+  float kmPer(float y) const;
+  int cell(V2 p) const {
+    int x = int(p.x * G), y = int((p.y - y0) * G);
+    return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x;
+  }
+  V2 cellPos(int c) const { return {(c % W + .5f) / G, (c / W + .5f) / G + y0}; }
+};
+extern World W;
+bool loadWorld(const string& dir, string& err);
+V2 along(const Edge& e, bool rail, float t, float* ang = nullptr);
+
+/* ---------- things armies use ---------- */
+enum Eq { RIFLE, SHELL, TRUCK, AFV, TANK, GUN, AA, DRONE, JET, BOMB, MISSILE, SHIP, EQN };
+struct EqDef {
+  const char* name;
+  float days, steel, money, oil;
+  const char* use;
+};  // cost of one unit of kit
+extern const EqDef EQ[EQN];
+enum Bn { INF, MOTOR, MECH, ARMOR, ARTY, AIRDEF, RECON, ENGR, SOF, MILITIA, BNN };
+struct BnDef {
+  const char* name;
+  const char* tag;
+  float atk, def, speed, width, men;
+  std::array<float, 8> need;
+};  // need: rifles, shells/day, trucks, afv, tanks, guns, aa, drones
+extern const BnDef BN[BNN];
+struct Template {
+  string name;
+  vector<uint8_t> bns;
+};
+enum Mode : uint8_t { MANUAL, DEFEND, ATTACK };
+struct Unit {
+  int id = 0, nat = 0, no = 0;
+  string name;
+  vector<uint8_t> bns;
+  float hp = 1, org = .8f, sup = 1, xp = 0;
+  int a = 0, e = -1;
+  float t = 0;
+  vector<int> path;
+  float stop = 1;
+  Mode mode = DEFEND;
+  V2 p;
+  float ang = 0;
+  int homeDepot = -1;
+  float supKm = 0;
+  uint8_t fight = 0;
+  bool dug = false, cutoff = false, dead = false, rest = false;
+  int convoy = 0;
+  float vx = 0;
+};
+struct Convoy {
+  int id, nat, unit, depot;
+  float load;
+  vector<int> path;
+  int a = 0, e = -1;
+  float t = 0;
+  V2 p;
+  float ang = 0;
+  bool rail = false, dead = false;
+};
+enum Mission : uint8_t { M_IDLE, M_PATROL, M_CAS, M_STRIKE, M_INTERDICT };
+struct Squadron {
+  int id, nat;
+  uint8_t kind;
+  float planes = 12, ready = 1;
+  int base;
+  Mission mission = M_IDLE;
+  int target = -1;
+  string name;
+  uint8_t weapon = 0;
+};
+struct Flight {
+  int id, nat, sq;
+  V2 from, to, p;
+  float t = 0, ang = 0;
+  uint8_t kind;
+  Mission mission;
+  int target;
+  bool back = false, dead = false;
+};
+extern const char* SQK[4];
+extern const float SQRANGE[4];
+struct Side {
+  int nat = -1;
+  float str = 0, sup = 0, org = 0;
+  int n = 0, wait = 0, dirs = 1;
+};
+struct Battle {
+  V2 p;
+  int town = -1;
+  Side A, D;
+  float r = .5f, air = 0, terrain = 1, fort = 1, city = 1, flank = 1, dug = 1, eng = 1, art = 0;
+  int id = 0;
+  float lossA = 0, lossD = 0;
+  int days = 0;
+};
+
+/* ---------- countries ---------- */
+enum Kind : uint8_t { STATE, UPRISING, MILITANT };
+enum Ideo : uint8_t { DEMOCRACY, MONARCHY, SOCIALIST, NATIONALIST, RELIGIOUS, JUNTA, ANARCHIST, IDEON };
+extern const char* IDEO[IDEON];
+extern const char* KIND[3];
+enum Cls { WORKERS, MIDDLE, BUSINESS, MILITARY, FARMERS, CLERGY, CLSN };
+extern const char* CLS[CLSN];
+constexpr int POLN = 8;
+struct PolicyDef {
+  const char* name;
+  std::array<const char*, 3> opt;
+  float like[CLSN][3];
+  float money[3], stab[3];
+};
+extern const PolicyDef POL[POLN];
+struct Figure {
+  string name;
+  uint8_t role;
+  Cls cls;
+  float loyalty = .6f, power = .3f;
+  int wantPol = 0, wantOpt = 0;
+};
+extern const char* ROLE[6];
+struct Line {
+  uint8_t eq = RIFLE;
+  int fac = 1;
+  float prog = 0, eff = .5f;
+};
+struct Flag {
+  uint8_t layout = 0, emblem = 0;
+  float c[3][3] = {{.8f, .1f, .1f}, {1, 1, 1}, {.1f, .1f, .1f}};
+  float ec[3] = {1, .85f, .2f};
+};
+struct Site {
+  int town;
+  uint8_t kind;
+  int left;
+};
+enum Build : uint8_t { B_CIV, B_FACTORY, B_DEPOT, B_AIRBASE, B_FORT, B_WELL, B_MINE, B_RAIL, BUILDN };
+struct BuildDef {
+  const char* name;
+  float money, steel;
+  int days, max;
+  const char* what;
+};
+extern const BuildDef BLD[BUILDN];
+struct Hist {
+  vector<float> gdp, men, land, dead, stab, ammo;
+};
+struct Nation {
+  string code, name, cont;
+  int flag = -1;
+  Flag custom;
+  bool alive = false, player = false;
+  Kind kind = STATE;
+  Ideo ideo = DEMOCRACY;
+  int cap = 0, lord = -1, host = -1, sponsor = -1;
+  float col[3] = {.5f, .5f, .5f};
+  float q = 1, pop = 1, gdp0 = 1, gdp = 1, wage = 1;
+  double money = 0, debt = 0;
+  float infl = 2, fx = 1;
+  float tax[3] = {.3f, .2f, .1f};
+  float spend[5] = {.5f, .5f, .5f, .5f, .5f};  // welfare, health, schools, roads, defence
+  float income = 0, costs = 0, trade = 0, upkeep = 0, lastNet = 0, parts[8] = {};
+  float men = 0, menDay = 0, oil = 0, oilDay = 0, oilUse = 0, steel = 0, steelDay = 0, steelUse = 0;
+  float stock[EQN] = {}, made[EQN] = {}, used[EQN] = {}, want[EQN] = {};
+  vector<Line> lines;
+  int facs = 0;
+  uint8_t draft = 0;
+  float stab = 60, support = 60, tired = 0;
+  float happy[CLSN] = {.5f, .5f, .5f, .5f, .5f, .5f};
+  uint8_t pol[POLN] = {};
+  int polCd = 0;
+  vector<Figure> figs;
+  float tech[6] = {};
+  int res = -1;
+  float resLeft = 0, resAll = 1;
+  vector<Template> temps;
+  vector<Site> sites;
+  struct Train {
+    Template t;
+    int left, all, town;
+  };
+  vector<Train> train;
+  float navy = 0, aggr = .2f, lost = 0, kills = 0, cells = 0, share = 0, start = 1;
+  int seq[2] = {0, 0}, cnt = 0;
+  int envoy = 0;
+  std::map<int, int> claim;
+  Hist hist;
+  int think = 0;
+};
+struct War {
+  int id, since;
+  vector<int> A, B;
+  std::map<int, float> dead;
+  string name;
+};
+struct Bloc {
+  string name;
+  vector<int> m;
+};
+struct LogLine {
+  int tick;
+  string t;
+  uint8_t kind;
+  V2 p;
+  bool mine;
+};  // kind: 0 plain 1 good 2 bad 3 war 4 peace 5 politics
+struct Ask {
+  int id;
+  uint8_t kind;
+  int from = -1, vs = -1, war = -1;
+  int data = 0;
+  string title, text;
+  vector<string> opts;
+  vector<std::array<float, 6>> fx;
+};  // fx: money, stab, men, steel, workers, military
+struct Boom {
+  V2 p;
+  float t;
+  uint8_t kind;
+};
+struct TownState {
+  uint16_t hold = 0, legal = 0, core = 0;
+  uint8_t b[BUILDN] = {};
+  float unrest = .1f, hit = 0, cells = 0, siege = 0;
+};  // siege: ticks an enemy has stood in the streets
+
+struct Game {
+  int tick = 0;
+  uint32_t seed = 1;
+  int player = -1, uid = 1;
+  vector<Nation> nat;
+  vector<uint16_t> own;
+  vector<TownState> ts;
+  vector<Unit> units;
+  vector<Convoy> convoys;
+  vector<Squadron> squads;
+  vector<Flight> flights;
+  vector<War> wars;
+  vector<Battle> battles;
+  vector<Bloc> blocs;
+  vector<int8_t> hist;
+  vector<uint8_t> ally, trade;
+  vector<int> pact;
+  std::array<float, 3> price = {1, .8f, 1};
+  float tension = 5;
+  vector<LogLine> log;
+  vector<Ask> asks;
+  vector<Boom> booms;
+  int aiWars = 1;
+  bool freeze = false, freeAll = false, instant = false;
+  float aiAggr = 1;
+  bool over = false;
+  int day() const { return tick / TICKS; }
+};
+extern Game G;
+
+/* ---------- lookups ---------- */
+float rnd();
+inline int rint_(int n) { return n > 0 ? int(rnd() * n) % n : 0; }
+inline int K(int a, int b) { return a < b ? a * MAXN + b : b * MAXN + a; }
+bool atWar(int a, int b);
+bool allied(int a, int b);
+bool friendly(int a, int b);
+bool inWar(int n);
+bool pacted(int a, int b);
+inline int hold(int t) { return G.ts[t].hold; }
+Unit* unitById(int id);
+vector<int> enemiesOf(int n);
+vector<int> townsOf(int n);
+float unitAtk(const Unit& u), unitDef(const Unit& u), unitSpeed(const Unit& u), unitWidth(const Unit& u), unitMen(const Unit& u);
+int unitIcon(const vector<uint8_t>& b);
+float power(int n);
+float airPower(int n);
+int brigades(int n), brigadeCap(int n);
+string uname(const Unit& u);
+string dateStr(int tick, bool hour = false);
+void say(const string& t, int kind, V2 p, std::initializer_list<int> who);
+int typeIdx(const string& code);
+extern vector<std::pair<int, int>> dirtyBlocks;
+extern bool allDirty;  // parts of the control grid the screen must refresh
+
+/* ---------- running the world ---------- */
+void newGame(int player, float aggr);
+void addNations();
+void step();
+void daily();
+Unit& addUnit(int n, const Template& t, int town);
+void rebuildIndex();
+void removeDead();
+bool route(int n, int from, int to, vector<int>& out, bool noSea = false);
+string orderTo(Unit& u, V2 where);
+bool orderTown(Unit& u, int town, bool noSea = false);
+void moveUnits();
+void fight();
+void territory();
+void takeTown(int t, int n);
+void setCell(int c, uint16_t n);
+void restoreArea(int t, int n);
+extern vector<V2> frontDots;
+void logistics();
+void supplyNet(int n);
+void airWar();
+struct SupplyLine {
+  int a, b, e, n;
+};
+extern vector<SupplyLine> supplyLines;
+void economy();
+void politics();
+void aiCommand(int n);
+void aiThink(int n);
+void warCheck();
+void unrest();
+
+/* ---------- actions ---------- */
+struct Reason {
+  string t;
+  float v;
+};
+float opinion(int of, int about, vector<Reason>* why = nullptr);
+string declareWar(int a, int b, bool quiet = false);
+void joinWar(War& w, int n, bool sideA);
+string callAlly(int n, int ally, int war);
+vector<int> wouldJoin(int a, int b);
+float warScore(const War& w, bool sideA);
+enum Terms { WHITE, KEEP, PUPPET, CEDE };
+bool wouldAccept(const War& w, int from, Terms t, string* why = nullptr);
+void makePeace(int war, Terms t, int by);
+string offerPeace(int n, int war, Terms t);
+void annex(int loser, int by, int how);
+void die(int n);
+string makeDeal(int n, int o, int what);
+void answer(int ask, int opt);
+void setLord(int n, int l);
+string build(int n, int town, Build b);
+string recruit(int n, const Template& t, int town);
+string research(int n, int i);
+float techCost(int n, int i);
+int techDays(int n, int i);
+extern const char* TECH[6];
+extern const char* TECHWHAT[6];
+float templateCost(const Template& t);
+void setPolicy(int n, int p, int opt);
+string trade(int n, int what, float qty);
+struct FactionSpec {
+  string name;
+  Flag flag;
+  float col[3];
+  Kind kind;
+  Ideo ideo;
+  int town;
+  float radius;
+  int force;
+  int sponsor;
+  bool war;
+  bool play;
+};
+int createFaction(const FactionSpec& s, string& err);
+void giveTown(int t, int n);
+void paint(V2 p, float r, int n);
+void playAs(int n);
+bool saveGame(const string& f);
+bool loadGame(const string& f, string& err);
+
+inline float siegeTicks(int t) {
+  auto& s = G.ts[t];
+  float k = .2f + std::min(5.f, std::sqrt(W.town[t].pop) * 1.3f) + (G.nat[s.hold].cap == t ? 4 : 0) + s.b[B_FORT] * 1.5f;
+  return TICKS * k * (s.core == s.hold ? 1 : .35f);
+}  // big cities take days to clear even with no army inside

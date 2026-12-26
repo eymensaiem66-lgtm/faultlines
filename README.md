@@ -1,0 +1,67 @@
+# Fault Lines
+
+A map war sandbox. Run any country, or start your own state, uprising or militant group anywhere on Earth. There are no goals: do what you want and watch what the world does back.
+
+![War on the map](docs/war.jpg)
+
+## Play it (Windows)
+
+1. Press **Code → Download ZIP** and unzip it.
+2. Double-click **FaultLines.exe**. Keep it next to the `assets` folder.
+
+The first time, Windows may say it doesn't recognise the app, because the game isn't signed. Press **More info → Run anyway**. You need a graphics card that supports OpenGL 3.3, which is nearly anything from the last ten years.
+
+## What's in it
+
+- **Front lines that flow.** Ground is held in cells about 3.7 km wide, not provinces. The line follows whoever holds the towns, roads and land between them.
+- **Your own side.** Pick a home town, name, flag, government, size and sponsor. Part of the local army joins an uprising, and volunteers keep coming while you hold ground.
+- **Supply you can cut.** Shells go from factory to depot to brigade by rail and road. Take a town on the route and everything behind it goes hungry.
+- **Battles without dice.** Click a battle to see exactly why one side is winning.
+- **Army.** Design brigades from ten kinds of battalion, give orders yourself, or let your generals attack or defend.
+- **Air war.** Squadrons patrol, support troops, bomb towns and hunt convoys.
+- **Production, resources, economy, construction and research.**
+- **Politics.** Six classes, powerful figures, eight laws, unrest and coups.
+- **Diplomacy with reasons.** Countries tell you why they like or hate you. Alliances, sponsors, puppets, peace deals.
+- **Sandbox tools.** Paint land, place brigades, start wars, switch country at any time.
+- **Scenario:** Syria, 2014.
+
+![A battle explained](docs/battle.jpg)
+
+![A new uprising in Italy](docs/factions.jpg)
+
+## Controls
+
+| Key | Does |
+| --- | --- |
+| Drag or WASD, scroll | Move and zoom |
+| Click, Shift and drag | Select, box select |
+| Right-click | Send selected units |
+| Space, 1 to 5 | Pause, speed |
+| M / L | Map view / supply lines |
+| F1 | Hide every window |
+| F5 / F9 | Save / load |
+| Esc | Cancel, then main menu |
+
+## Build it yourself
+
+C++17 with its own OpenGL renderer. Everything it needs is in `third_party`.
+
+```
+cmake -S . -B build
+cmake --build build --config Release
+```
+
+`tools/build_windows.sh` makes the Windows version from Linux or macOS. `simtest` runs the world with no window, for checking balance.
+
+| File | What it holds |
+| --- | --- |
+| `src/war.cpp` | Movement, battles, control of the ground |
+| `src/home.cpp` | Supply, air war, economy, politics, unrest |
+| `src/nations.cpp` | Diplomacy, AI, your own factions, saving |
+| `src/render.cpp` | The map picture |
+| `src/mapui.cpp`, `src/ui.cpp` | Symbols, windows, mouse and keys |
+| `src/world.cpp` | Map loading and balance tables |
+
+## Credits
+
+Satellite picture and heights from NASA Blue Marble and NASA topography. Towns, roads and borders from Natural Earth. Flags from flag-icons. Fonts are Barlow and Rajdhani, under the SIL Open Font License. Built with Dear ImGui, GLFW, glad, libwebp and stb. Inspired by *State of Command* by Layth El Zaim, with none of its code or art.
