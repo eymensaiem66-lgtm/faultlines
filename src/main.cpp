@@ -37,7 +37,8 @@ int main(int argc, char** argv) {
     }
   if (o.count("help")) {
     puts(
-        "--play CODE  --war CODE  --attack  --days N  --at TOWN  --z ZOOM  --win A,B  --mode 0-3  --size WxH  --scenario syria  "
+        "--play CODE  --war CODE  --attack  --days N  --at TOWN  --z ZOOM  --win A,B  --mode 0-3  --size WxH  --scenario FILE  "
+        "--as CODE  "
         "--shot FILE.png");
     return 0;
   }
@@ -50,6 +51,7 @@ int main(int argc, char** argv) {
     fail("Can't load the map. " + err + "\nKeep the assets folder next to the game.");
     return 1;
   }
+  loadScenarios(dir + "/assets/scenarios");
   glfwSetErrorCallback([](int, const char* e) { fprintf(stderr, "%s\n", e); });
   if (!glfwInit()) {
     fail("Can't open a window on this computer.");
@@ -99,9 +101,15 @@ int main(int argc, char** argv) {
       ui::started();
     }
     if (o.count("scenario")) {
-      extern void devSyria();
-      devSyria();
-      ui::started();
+      for (auto& s : scenarios)
+        if (s.file == o["scenario"] + ".txt") {
+          newGame(-1, 1, &s);
+          if (o.count("as")) playAs(typeIdx(o["as"]));
+          if (o.count("others")) G.aiWars = 1;
+          V2 c = lonlat((float)s.lon, (float)s.lat);
+          ui::started();
+          ui::cam.x = c.x, ui::cam.y = c.y, ui::cam.z = (float)s.zoom;
+        }
     }
     if (o.count("war")) printf("war: %s\n", declareWar(G.player, typeIdx(o["war"])).c_str());
     if (o.count("attack"))

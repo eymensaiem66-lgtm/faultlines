@@ -2,6 +2,7 @@
 #include "game.h"
 #include <chrono>
 int main(int c, char** v) {
+  int c_ = c;
   string e;
   if (!loadWorld("assets", e)) {
     puts(e.c_str());
@@ -32,6 +33,7 @@ int main(int c, char** v) {
     printf("[%s] %d days, %.2f ms/tick, worst %.0f ms\n", tag, days,
            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / days / TICKS, mx);
   };
+  loadScenarios("assets/scenarios");
   int which = c > 1 ? atoi(v[1]) : 0;
   auto cells = [](int n) { return (int)G.nat[n].cells; };
   if (which == 0) {
@@ -95,6 +97,128 @@ int main(int c, char** v) {
     duel("POL", "BLR");
     duel("RUS", "UKR");
     duel("BRA", "PRY");
+  }
+  if (which == 5) {  // armed groups on the modern map
+    loadScenarios("assets/scenarios");
+    newGame(-1, 1);
+    printf("%s", scenarioTrouble().c_str());
+    auto show = [&] {
+      for (size_t i = 0; i < G.nat.size(); i++) {
+        auto& n = G.nat[i];
+        if (n.host < 0) continue;
+        string foes;
+        for (int e : enemiesOf((int)i)) foes += " " + G.nat[e].name;
+        printf("  %-24s %-5s from %-12s land %6.1fk towns %2zu brig %2d of host %3d home %-16s rockets %.0f drones %.0f  %s\n",
+               n.name.c_str(), n.alive ? "" : "dead", G.nat[n.host].name.c_str(), n.cells * .0137, townsOf((int)i).size(),
+               brigades((int)i), brigades(n.host), W.town[n.cap].name.c_str(), n.stock[ROCKET], n.stock[OWDRONE],
+               foes.empty() ? "quiet" : ("fighting" + foes).c_str());
+      }
+    };
+    show();
+    int days = c > 2 ? atoi(v[2]) : 365;
+    run("today", days, [&](int) {});
+    show();
+    for (auto& l : G.log)
+      if (l.kind >= 3) printf("  %s: %s\n", dateStr(l.tick).c_str(), l.t.c_str());
+  }
+  if (which == 6) {  // how one army holds up: simtest 6 scenario CODE days
+    for (auto& sc : scenarios) {
+      if (sc.file != string(v[2]) + ".txt") continue;
+      newGame(-1, 1, &sc);
+      int n = typeIdx(v[3]);
+      run("army", atoi(v[4]), [&](int d) {
+        if (d % 15 != 14) return;
+        if (c_ > 5) {
+          std::map<string, int> w;
+          for (auto& u : G.units)
+            if (u.nat == n && u.cutoff && !u.dead)
+              w[(u.a < W.NT ? W.town[u.a].name + (hold(u.a) == n ? "+" : "/" + G.nat[hold(u.a)].name) : string("sea"))]++;
+          int src = 0, dep = 0;
+          for (int t = 0; t < W.NT; t++)
+            if (hold(t) == n)
+              src += t == G.nat[n].cap || W.town[t].factory || G.ts[t].b[B_FACTORY], dep += G.ts[t].b[B_DEPOT] > 0;
+          printf("   sources %d depots %d cap %s held by %s: ", src, dep, W.town[G.nat[n].cap].name.c_str(),
+                 G.nat[hold(G.nat[n].cap)].name.c_str());
+          int k = 0;
+          for (auto& [a, b] : w)
+            if (k++ < 14) printf("%s %d, ", a.c_str(), b);
+          puts("");
+        }
+        auto& c = G.nat[n];
+        float hp = 0, org = 0, sup = 0;
+        int k = 0, cut = 0, rest = 0, at = 0, df = 0, abroad = 0;
+        for (auto& u : G.units)
+          if (u.nat == n && !u.dead)
+            hp += u.hp, org += u.org, sup += u.sup, k++, cut += u.cutoff, rest += u.rest, at += u.fight == 2, df += u.fight == 1,
+                abroad += u.a < W.NT && G.ts[u.a].legal != n;
+        printf(
+            "d%3d brig %3d hp %.2f org %.2f sup %.2f cut %d rest %d atk %d def %d abroad %d land %.0f men %.0f train %zu rif "
+            "%.0f truck %.0f gun %.0f shell %.0f money %.0f lost %.0fk towns %zu\n",
+            d + 1, k, hp / k, org / k, sup / k, cut, rest, at, df, abroad, c.cells * .0137, c.men, c.train.size(), c.stock[RIFLE],
+            c.stock[TRUCK], c.stock[GUN], c.stock[SHELL], c.money, c.lost / 1000, townsOf(n).size());
+      });
+    }
+  }
+  if (which == 4) {  // every weapon at a real target
+    newGame(typeIdx("USA"), .01f);
+    int a = typeIdx("USA"), b = typeIdx("CHN");
+    a = G.player = typeIdx("RUS"), b = typeIdx("UKR");
+    declareWar(a, b);
+    for (int i = 0; i < 30; i++) step();
+    int t = G.nat[b].cap;
+    for (int k = 0; k < BUILDN; k++) G.ts[t].b[k] = 3;
+    for (int w = 0; w < STRIKES; w++) {
+      V2 p = W.node[t];
+      if (w == 1)
+        for (auto& u : G.units)
+          if (u.nat == b) {
+            V2 f;
+            if (strikeFrom(a, 1, u.p, f)) p = u.p;
+          }
+      float before = G.nat[a].stock[strikeDef(w).eq];
+      size_t lg = G.log.size();
+      string e = strike(a, w, 12, p, w == 1 ? 100 : -1);
+      printf("%s: '%s' stock %.0f -> %.0f flights %zu\n", strikeName(w), e.c_str(), before, G.nat[a].stock[strikeDef(w).eq],
+             G.flights.size());
+      for (int i = 0; i < 40; i++) step();
+      for (size_t i = lg; i < G.log.size(); i++)
+        if (G.log[i].t.find("fired") != string::npos || G.log[i].t.find(" hit ") != string::npos ||
+            G.log[i].t.find("shot down") != string::npos)
+          printf("    %s\n", G.log[i].t.c_str());
+    }
+  }
+  if (which == 3) {  // every scenario: does it load cleanly, and what happens
+    loadScenarios("assets/scenarios");
+    for (auto& sc : scenarios) {
+      if (c > 2 && sc.file != string(v[2]) + ".txt") continue;
+      newGame(-1, 1, &sc);
+      int al = 0, tot = 0;
+      for (auto& n : G.nat) al += n.alive;
+      for (auto& u : G.units) tot += !u.dead;
+      printf("\n== %s  %s  countries %d brigades %d\n", sc.title.c_str(), dateStr(0).c_str(), al, tot);
+      printf("%s", scenarioTrouble().c_str());
+      auto show = [&] {
+        for (auto& p : sc.play) {
+          int i = typeIdx(p);
+          if (i < 0) {
+            printf("   MISSING %s\n", p.c_str());
+            continue;
+          }
+          auto& n = G.nat[i];
+          printf("   %-26s %s land %7.0f brig %3d power %5.0f shells %.1f money %.1f %+.2f stab %.0f lost %.0fk cap %s\n",
+                 n.name.c_str(), n.alive ? "" : "DEAD", n.cells * .0137, brigades(i), power(i),
+                 n.stock[SHELL] / (n.want[SHELL] + 1), n.money, n.lastNet, n.stab, n.lost / 1000, W.town[n.cap].name.c_str());
+        }
+      };
+      show();
+      int days = c > 3 ? atoi(v[3]) : 120;
+      run(sc.file.c_str(), days, [&](int) {});
+      show();
+      int k = 0;
+      for (auto& l : G.log)
+        if ((l.kind == 3 || l.kind == 4 || l.kind == 5) && k++ < 22)
+          printf("     %s: %s\n", dateStr(l.tick).c_str(), l.t.c_str());
+    }
   }
   if (which == 2) {
     newGame(typeIdx("SYR"), .01f);

@@ -1,0 +1,47 @@
+title "The Cold War turns hot"
+date 1983-11-08
+about "What if? A NATO exercise is mistaken for the real thing and Warsaw Pact tanks roll through the Fulda Gap. No nukes, just the war both sides spent forty years getting ready for."
+play USA RUS DEU GDR GBR FRA POL TUR
+view 11.5 51 7
+scale gdp=2.4 othergdp=.62 otherpeople=.67 total=1.8 otherarmy=.7
+include coldwar.inc
+own ZAF ZAF NAM
+own ETH ETH ERI
+own ISR ISR PSX
+nation RUS - army=180 air=110 navy=42 q=1.26 gdp=1820 people=272
+nation USA - army=80 air=110 navy=84 q=1.2 gdp=4430 people=234
+nation DEU - army=44 air=20 navy=4 q=1.2 gdp=1120 people=61
+nation GDR - army=20 air=9 navy=2 q=1.05 gdp=140 people=17
+nation POL - army=36 air=16 navy=2 q=.95 gdp=220 people=37 gov=socialist
+nation CZE - army=26 air=11 q=.98 gdp=130 people=15 gov=socialist
+nation HUN - army=12 air=4 gdp=66 people=11 gov=socialist
+nation ROU - army=22 air=8 q=.85 gdp=95 people=22 gov=socialist
+nation BGR - army=18 air=6 q=.88 gdp=54 people=9 gov=socialist
+nation GBR - army=24 air=22 navy=28 q=1.18 gov=monarchy
+nation FRA - army=32 air=20 navy=18 q=1.12
+nation ITA - army=28 air=14 navy=10
+nation TUR - army=42 air=14 navy=5
+nation GRC - army=20 air=10 navy=4
+nation NOR - army=8 air=4
+nation DNK - army=6 air=4
+nation NLD - army=12 air=8 navy=5
+nation BEL - army=10 air=7
+nation CHN - army=130 air=40 navy=8 gov=socialist q=.85
+bloc "NATO" USA GBR FRA CAN ITA NLD BEL LUX DNK NOR PRT ISL DEU GRC TUR ESP
+bloc "Warsaw Pact" RUS POL CZE HUN ROU BGR GDR
+war "World War III" RUS GDR POL CZE HUN BGR ROU / USA DEU GBR FRA CAN ITA NLD BEL LUX DNK NOR GRC TUR
+mass RUS 12.5 51.8 1.9 55
+mass RUS 24 52 4 30
+mass GDR 11.5 51.6 1.4 80
+mass CZE 13.2 49.6 1.2 75
+mass POL 17 52.5 3 60
+mass DEU 10.2 51 2.4 70
+mass USA -95 38 14 60
+mass GBR 0 52 2 60
+mass FRA 6 48.5 2.4 60
+on 1983-11-08 land USA 12 9.2 50.1
+on 1983-11-08 land GBR 6 9.4 52.4
+on 1983-11-15 land USA 8 8.6 50.1
+on 1983-11-22 land RUS 14 18 52.3
+on 1983-12-01 land USA 12 4.5 51.9
+town Volgograd Volgograd

@@ -1,0 +1,17 @@
+title "Syrian Civil War"
+date 2014-09-01
+about "The country has come apart. The government holds Damascus and the coast, the opposition holds the north-west, Kurdish forces hold the north-east, and Islamic State has the desert between them. Everyone has a backer except one."
+play SYR OPP KRD SFR
+view 37.8 35 13
+scale otherarmy=1
+nation SYR - army=40 air=8 q=1.25
+rebels OPP "Syrian Opposition" uprising democracy 36.63 35.93 7.5 12 TUR 0,4,33803f,eeeeee,1a1a1a,c03030
+rebels KRD "Kurdish Forces" uprising socialist 40.75 36.5 9 10 USA 0,1,ebbd33,c83030,2f8a48,f0f0ec
+rebels ISL "Islamic State" militant religious 39 35.95 13 14 - 0,0,212123,212123,212123,ffffff
+rebels SFR "Southern Front" uprising democracy 36.1 32.62 4 5 JOR 0,1,73995a,eeeeee,1a1a1a,c03030
+war "War on Islamic State" OPP KRD SFR / ISL
+ally SYR RUS
+on 2014-09-01 truce KRD SYR
+on 2015-09-30 join RUS with SYR against OPP
+mass SYR 36.3 33.5 .8 45
+mass SYR 36.7 34.7 .8 40

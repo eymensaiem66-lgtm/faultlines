@@ -22,7 +22,7 @@ std::set<int> sel;
 bool showAll = false, showOrders = true, showUnits = true, boxing = false;
 static string saveDir;
 static bool hidden = false, helpOpen = false;
-enum Tool { T_NONE, T_BUILD, T_HOME, T_PAINT, T_GIVE, T_SPAWN, T_KILL, T_AIR, T_TRAIN, T_BASE };
+enum Tool { T_NONE, T_BUILD, T_HOME, T_PAINT, T_GIVE, T_SPAWN, T_KILL, T_AIR, T_TRAIN, T_BASE, T_STRIKE };
 static Tool tool = T_NONE;
 static int toolArg = 0, selTown = -1, dip = -1, brushNat = 0;
 static float brushR = 1.2f;
@@ -298,8 +298,9 @@ static void topBar() {
   PushStyleVar(ImGuiStyleVar_FramePadding, {8 * S, 6 * S});
   PushFont(fHead, 17 * S);
   if (BeginMainMenuBar()) {
-    static const char* names[] = {"Army",      "Air",          "Logistics",  "Production", "Resources",  "Economy",  "Politics",
-                                  "Diplomacy", "Construction", "Formations", "Research",   "Statistics", "Factions", "Sandbox"};
+    static const char* names[] = {"Army",       "Air",      "Strikes",    "Logistics", "Production",
+                                  "Resources",  "Economy",  "Politics",   "Diplomacy", "Construction",
+                                  "Formations", "Research", "Statistics", "Factions",  "Sandbox"};
     bool pl = playing();
     for (auto* n : names) {
       bool f = !strcmp(n, "Factions") || !strcmp(n, "Sandbox") || !strcmp(n, "Statistics") || !strcmp(n, "Diplomacy");
@@ -494,6 +495,7 @@ static void armyWin() {
   }
   End();
 }
+static void armStrike();
 static void selPanel() {
   for (auto it = sel.begin(); it != sel.end();)
     if (!unitById(*it))
@@ -555,9 +557,10 @@ static void selPanel() {
     std::map<int, int> c;
     for (uint8_t x : u.bns) c[x]++;
     string s;
-    for (auto& [x, y] : c) s += (s.empty() ? "" : ",  ") + std::to_string(y) + " " + BN[x].name;
+    for (auto& [x, y] : c) s += (s.empty() ? "" : ",  ") + std::to_string(y) + " " + bnName(x);
     TextDisabled("%s", s.c_str());
   }
+  if (playing() && atWar(G.player, u.nat) && Button("Strike them")) armStrike();
   if (u.nat == G.player) {
     static const char* o[] = {"Take my orders", "Defend the front", "Attack"};
     static const char* ot[] = {"They only do what you tell them. Right-click the map to send them.",
@@ -625,7 +628,7 @@ static void airWin() {
         s.nat = G.player;
         s.kind = 1;
         s.base = b;
-        s.name = std::to_string(k + 1) + " " + SQK[1];
+        s.name = std::to_string(k + 1) + " " + sqName(1);
         s.mission = M_CAS;
         G.squads.push_back(s);
       }
@@ -682,6 +685,147 @@ static void airWin() {
   }
   TextDisabled("Select a squadron to see its reach on the map.");
   End();
+}
+static int stW = 0, stN = 4, stAim = 0;
+static const int AIMS[] = {-1, 100, B_AIRBASE, B_FACTORY, B_DEPOT, B_RAIL, B_FORT};
+static void doStrike(V2 p) {
+  string e = strike(G.player, stW, stW == 0 ? std::min(stN, 20) : stN, p, AIMS[stAim]);
+  if (e.empty())
+    tell(stW == 0 ? "Aircraft are on their way" : string(strikeName(stW)) + " launched", false);
+  else
+    tell(e);
+}
+static void armStrike() {
+  open("Strikes");
+  tool = T_STRIKE;
+}
+static void strikeWin() {
+  if (!begin("Strikes", 430, 510)) {
+    if (!on("Strikes") && tool == T_STRIKE) tool = T_NONE;
+    return;
+  }
+  auto& n = me();
+  bool any = false;
+  head("Choose a weapon");
+  for (int w = 0; w < STRIKES; w++) {
+    if (!strikeOK(w)) continue;
+    any = true;
+    PushID(w);
+    auto p = GetCursorPos();
+    if (Selectable("##w", stW == w, 0, {0, 40 * S})) stW = w;
+    SetCursorPos({p.x + 6 * S, p.y + 1 * S});
+    PushFont(fHead, 17 * S);
+    TextUnformatted(strikeName(w));
+    PopFont();
+    int rd = 0;
+    if (w == 0)
+      for (auto& q : G.squads) rd += q.nat == G.player && q.kind && q.ready >= .5f && q.planes >= 2;
+    float have = w ? n.stock[strikeDef(w).eq] : (float)rd;
+    SetCursorPos({p.x + 180 * S, p.y + 1 * S});
+    TextColored(have >= 1 ? cGood : cBad, w ? "%.0f ready" : "%.0f squadrons ready", std::floor(have));
+    SetCursorPos({p.x + 6 * S, p.y + 20 * S});
+    if (w == 0)
+      TextDisabled("reach depends on the aircraft");
+    else {
+      int fac = 0;
+      for (auto& l : n.lines)
+        if (l.eq == strikeDef(w).eq) fac = l.fac;
+      TextDisabled("%.0f km   %d %s building them", strikeRange(w), fac, fac == 1 ? "factory" : "factories");
+    }
+    SetCursorPos({p.x, p.y + 45 * S});
+    PopID();
+  }
+  if (!any) {
+    TextDisabled("Nobody has bombers or rockets yet.");
+    End();
+    return;
+  }
+  if (!strikeOK(stW)) stW = 0;
+  PushTextWrapPos();
+  TextDisabled("%s", strikeDef(stW).what);
+  PopTextWrapPos();
+  if (stW) {
+    auto e = strikeDef(stW).eq;
+    int used = 0;
+    Line* l = nullptr;
+    for (auto& x : n.lines) {
+      used += x.fac;
+      if (x.eq == e) l = &x;
+    }
+    Text("Factories");
+    SameLine();
+    if (SmallButton(" - ") && l) l->fac = std::max(0, l->fac - 1);
+    SameLine();
+    Text("%d", l ? l->fac : 0);
+    SameLine();
+    if (SmallButton(" + ")) {
+      if (used >= n.facs)
+        tell("Every factory is busy. Take some off another line in Production.");
+      else {
+        if (!l) {
+          Line x;
+          x.eq = (uint8_t)e;
+          x.fac = 0;
+          n.lines.push_back(x);
+          l = &n.lines.back();
+        }
+        l->fac++;
+      }
+    }
+    SameLine();
+    TextDisabled("%d free, one makes one every %.1f days", std::max(0, n.facs - used), EQ[e].days);
+  }
+  head("Send");
+  SetNextItemWidth(220 * S);
+  int cap = stW == 0 ? 20 : stW == 1 ? 60 : 40;
+  stN = clampv(stN, 1, cap);
+  SliderInt(stW == 0 ? "Squadrons" : "How many", &stN, 1, cap);
+  static const char* an[] = {"Whatever is there", "Troops", "Air base and planes", "Factories", "Supply depot",
+                             "Air defence",       "Forts"};
+  SetNextItemWidth(220 * S);
+  Combo("Aim for", &stAim, an, 7);
+  bool a = tool == T_STRIKE;
+  PushStyleColor(ImGuiCol_Button, a ? ImVec4(.62f, .22f, .17f, 1) : ImVec4(.42f, .14f, .12f, 1));
+  PushStyleColor(ImGuiCol_ButtonHovered, {.62f, .22f, .17f, 1});
+  if (Button(a ? "Click a target on the map (right-click to stop)###go" : "Pick a target###go", {-1, 32 * S}))
+    tool = a ? T_NONE : T_STRIKE;
+  PopStyleColor(2);
+  if (!inWar(G.player)) TextColored(cGold, "You can only strike countries you are at war with.");
+  TextDisabled("Air defence near the target shoots some of them down.");
+  End();
+}
+static void drawAim() {
+  if (tool != T_STRIKE || !playing() || GetIO().WantCaptureMouse) return;
+  auto* d = GetForegroundDrawList();
+  ImVec2 m = GetIO().MousePos;
+  V2 w = view::unproject({m.x, m.y}), from;
+  bool foe = strikeFoe(G.player, w) >= 0, ok = false;
+  vector<int> ids;
+  if (stW == 0) {
+    ok = raidReady(G.player, w, &ids) > 0;
+    for (auto& q : G.squads)
+      if (ok && q.id == ids[0]) from = W.node[q.base];
+  } else
+    ok = strikeFrom(G.player, stW, w, from);
+  ImU32 c = foe && ok ? IM_COL32(255, 120, 90, 255) : IM_COL32(175, 180, 186, 230);
+  if (ok) {
+    V2 a = view::project(from);
+    d->AddLine({a.x, a.y}, m, (c & 0x00ffffff) | 0x90000000, 1.5f * S);
+    d->AddCircle({a.x, a.y}, 6 * S, c, 0, 1.5f * S);
+  }
+  float r = std::max(10 * S, (stW == 0 ? 1.1f : .6f) * cam.z);
+  d->AddCircle(m, r, c, 40, 2 * S);
+  for (int i = 0; i < 4; i++) {
+    float x = std::cos(i * 1.5708f), y = std::sin(i * 1.5708f);
+    d->AddLine({m.x + x * r * .7f, m.y + y * r * .7f}, {m.x + x * r * 1.35f, m.y + y * r * 1.35f}, c, 2 * S);
+  }
+  string t = !foe       ? "Not at war here"
+             : !ok      ? "Out of range"
+             : stW == 0 ? std::to_string(std::min((int)ids.size(), stN)) + " squadrons can fly"
+                        : std::to_string(stN) + " " + strikeName(stW);
+  ImVec2 at = {m.x + r + 12 * S, m.y - 8 * S}, sz = fHead->CalcTextSizeA(15 * S, 1e9f, 0, t.c_str());
+  d->AddRectFilled({at.x - 6 * S, at.y - 3 * S}, {at.x + sz.x + 6 * S, at.y + sz.y + 3 * S}, IM_COL32(10, 12, 16, 215));
+  outText(d, fHead, 15 * S, {m.x + r + 10 * S, m.y - 8 * S}, c, t.c_str());
 }
 static void logWin() {
   if (!begin("Logistics", 440, 460)) return;
@@ -755,13 +899,14 @@ static void prodWin() {
     TableSetupColumn("Want in store");
     TableHeadersRow();
     for (int i = 0; i < EQN; i++) {
+      if (!eqOK(i)) continue;
       Line* l = nullptr;
       for (auto& x : n.lines)
         if (x.eq == i) l = &x;
       PushID(i);
       TableNextRow();
       TableNextColumn();
-      TextUnformatted(EQ[i].name);
+      TextUnformatted(eqName(i));
       char tt[200];
       snprintf(tt, 200, "%s\nOne factory makes one in %.2f days for %.1f steel.", EQ[i].use, EQ[i].days, EQ[i].steel);
       tip(tt);
@@ -1355,7 +1500,7 @@ static void formWin() {
     PushID((int)i);
     if (InvisibleButton("x", {w, w * .66f})) rm = (int)i;
     bool h = IsItemHovered();
-    tip((string(BN[t.bns[i]].name) + ". Click to remove.").c_str());
+    tip((string(bnName(t.bns[i])) + ". Click to remove.").c_str());
     PopID();
     L->AddRectFilled(a, c, h ? IM_COL32(240, 150, 140, 255) : IM_COL32(133, 204, 250, 255));
     natoIcon(L, a, c, t.bns[i], IM_COL32(12, 14, 18, 255), 1.6f * S);
@@ -1364,11 +1509,13 @@ static void formWin() {
   if (rm >= 0) t.bns.erase(t.bns.begin() + rm);
   SetCursorScreenPos({p.x, p.y + ((std::max<size_t>(1, t.bns.size()) - 1) / 7 + 1) * (w * .66f + 8 * S)});
   head("Add a battalion");
-  for (int i = 0; i < BNN; i++) {
-    if (i % 3) SameLine((i % 3) * 118 * S + 188 * S - 180 * S);
+  for (int i = 0, k = 0; i < BNN; i++) {
+    if (!bnOK(i)) continue;
+    int col = k++ % 3;
+    if (col) SameLine(col * 118 * S + 188 * S - 180 * S);
     PushID(i);
     BeginDisabled(t.bns.size() >= 14);
-    if (Button(BN[i].name, {112 * S, 0})) t.bns.push_back((uint8_t)i);
+    if (Button(bnName(i), {112 * S, 0})) t.bns.push_back((uint8_t)i);
     EndDisabled();
     char q[160];
     snprintf(q, 160, "Attack %.1f   defence %.1f   speed %.0f km/h   %.0f men", BN[i].atk, BN[i].def, BN[i].speed, BN[i].men);
@@ -1390,7 +1537,7 @@ static void formWin() {
   for (int k = 0; k < 7; k++)
     if (need[k] > 0 && k != 1) {
       bool ok = n.stock[e8[k]] >= need[k];
-      TextColored(ok ? cDim : cBad, "%s %.0f of %s", EQ[e8[k]].name, need[k], num(n.stock[e8[k]]).c_str());
+      TextColored(ok ? cDim : cBad, "%s %.0f of %s", eqName(e8[k]), need[k], num(n.stock[e8[k]]).c_str());
     }
   static int cnt = 1;
   SetNextItemWidth(90 * S);
@@ -1655,7 +1802,7 @@ static void facWin() {
       bool any = false;
       for (size_t i = 0; i < G.nat.size(); i++) {
         auto& n = G.nat[i];
-        if (!n.alive || n.flag >= 0) continue;
+        if (!n.alive || n.host < 0) continue;
         any = true;
         PushID((int)i);
         flagName((int)i, 30);
@@ -1854,6 +2001,11 @@ static void townWin() {
     }
     if (playing() && s.hold != G.player && Button("Diplomacy")) dip = s.hold, open("Diplomacy");
     if (playing() && s.hold != G.player) SameLine();
+    if (playing() && atWar(G.player, s.hold)) {
+      if (Button("Strike it")) armStrike();
+      tip("Opens Strikes. Pick a weapon, then click the town.");
+      SameLine();
+    }
     if (Button("Start a faction here")) {
       specDefaults();
       spec.town = selTown;
@@ -1920,7 +2072,7 @@ static void battleWin() {
     f("the ground favours them", b->terrain, false);
     f("fortifications", b->fort, false);
     f("fighting street to street", b->city, false);
-    f("dug in", b->dug, false);
+    f(year() < 1919 ? "trenches" : "dug in", b->dug, false);
     f("coming from several sides", b->flank, true);
     f("engineers", b->eng, true);
     if (b->air > .01f) f("aircraft overhead", 1 + b->air, true);
@@ -2021,81 +2173,6 @@ void started() {
   selTown = battleSel = -1;
   sel.clear();
 }
-static void syria() {
-  newGame(typeIdx("SYR"), 1);
-  auto at = [](const char* n) {
-    int b = -1;
-    float bd = 1e9f;
-    int s = typeIdx("SYR");
-    V2 c = W.node[G.nat[s].cap];
-    for (int t = 0; t < W.NT; t++)
-      if (W.town[t].name == n) {
-        float d = len(W.node[t] - c);
-        if (d < bd) bd = d, b = t;
-      }
-    return b;
-  };
-  int syr = typeIdx("SYR");
-  struct F {
-    const char* n;
-    const char* t[3];
-    float r;
-    int f;
-    Kind k;
-    Ideo i;
-    const char* sp;
-    float c[3];
-    int em;
-  };
-  static const F fs[] = {
-      {"Syrian Opposition", {"Idlib", "Aleppo", "Idlib"}, 7.5f, 15, UPRISING, DEMOCRACY, "TUR", {.20f, .50f, .28f}, 4},
-      {"Kurdish Forces", {"Al Hasakah", "Al-Hasakah", "Hasakah"}, 9, 12, UPRISING, SOCIALIST, "USA", {.92f, .74f, .20f}, 1},
-      {"Islamic State", {"Ar Raqqah", "Raqqa", "Dayr az Zawr"}, 13, 18, MILITANT, RELIGIOUS, nullptr, {.13f, .13f, .14f}, 0},
-      {"Southern Front", {"Dar`a", "Daraa", "As Suwayda"}, 4, 7, UPRISING, DEMOCRACY, "JOR", {.45f, .60f, .35f}, 1}};
-  vector<int> ids;
-  for (auto& f : fs) {
-    int t = -1;
-    for (auto* n : f.t)
-      if (t < 0) t = at(n);
-    if (t < 0 || hold(t) != syr)
-      for (int k = 0; k < W.NT; k++)
-        if (hold(k) == syr && k != G.nat[syr].cap) t = k;
-    FactionSpec s;
-    s.name = f.n;
-    s.kind = f.k;
-    s.ideo = f.i;
-    s.town = t;
-    s.radius = f.r;
-    s.force = f.f;
-    s.sponsor = f.sp ? typeIdx(f.sp) : -1;
-    s.war = true;
-    s.play = false;
-    for (int k = 0; k < 3; k++)
-      s.col[k] = f.c[k], s.flag.c[0][k] = f.c[k], s.flag.c[1][k] = f.em ? .93f : f.c[k], s.flag.c[2][k] = f.em ? .1f : f.c[k];
-    s.flag.emblem = (uint8_t)f.em;
-    string e;
-    int i = createFaction(s, e);
-    if (i >= 0) ids.push_back(i);
-  }
-  for (size_t i = 0; i < ids.size(); i++)
-    if (i != 2 && ids.size() > 2) declareWar(ids[i], ids[2], true);
-  G.asks.clear();
-  auto& S0 = G.nat[syr];
-  S0.sponsor = typeIdx("RUS");
-  S0.stock[SHELL] += 20000;
-  S0.stock[RIFLE] += 15000;
-  S0.stab = 48;
-  for (auto& u : G.units)
-    if (u.nat == syr) u.org = .85f, u.rest = false;
-  {
-    vector<int> l = townsOf(syr);
-    for (int i = 0; i < 12; i++) addUnit(syr, S0.temps[i % 4 == 3 ? 1 : 0], i < 4 ? S0.cap : l[rint_((int)l.size())]);
-  }
-  rebuildIndex();
-}
-}  // namespace ui
-void devSyria() { ui::syria(); }
-namespace ui {
 static float aggr = 1;
 static void menuWin() {
   auto d = GetIO().DisplaySize;
@@ -2113,12 +2190,14 @@ static void menuWin() {
       static char f[48] = "";
       static int pick = -1;
       SetNextItemWidth(-1);
-      InputTextWithHint("##s", "Search countries", f, 48);
+      InputTextWithHint("##s", "Search countries and armed groups", f, 48);
       BeginChild("l", {0, -74 * S}, ImGuiChildFlags_Borders);
       static vector<std::pair<float, int>> l;
-      if (l.empty()) {
-        for (size_t i = 0; i < G.nat.size(); i++)
-          if (G.nat[i].flag >= 0) l.push_back({power((int)i), (int)i});
+      static vector<Nation> mn;  // countries and armed groups of today, kept while a scenario is on screen
+      if (l.empty() && G.scene.empty() && G.tick == 0) {
+        mn = G.nat;
+        for (size_t i = 0; i < mn.size(); i++)
+          if (mn[i].alive) l.push_back({power((int)i), (int)i});
         std::sort(l.rbegin(), l.rend());
       }
       if (BeginTable("c", 3, ImGuiTableFlags_RowBg)) {
@@ -2128,7 +2207,7 @@ static void menuWin() {
         int r = 0;
         for (auto& [pw, i] : l) {
           r++;
-          auto& n = G.nat[i];
+          auto& n = mn[i];
           if (*f && !ImStristr(n.name.c_str(), nullptr, f, nullptr)) continue;
           TableNextRow();
           TableNextColumn();
@@ -2141,11 +2220,18 @@ static void menuWin() {
             if (IsMouseDoubleClicked(0)) newGame(i, aggr), started();
           }
           SetCursorPos(p);
-          flagName(i, 27);
+          auto fp = GetCursorScreenPos();
+          drawFlag(GetWindowDrawList(), {fp.x, fp.y + 1.5f * S}, 27 * S, n);
+          Dummy({27 * S, 18 * S});
+          SameLine();
+          TextUnformatted(n.name.c_str());
           TableNextColumn();
           TextDisabled("rank %d", r);
           TableNextColumn();
-          TextDisabled("%s", IDEO[n.ideo]);
+          if (n.host >= 0)
+            TextColored(cGold, "%s", KIND[n.kind]);
+          else
+            TextDisabled("%s", n.cont.c_str());
           PopID();
         }
         EndTable();
@@ -2154,7 +2240,7 @@ static void menuWin() {
       SetNextItemWidth(220 * S);
       SliderFloat("How aggressive the world is", &aggr, .2f, 4, "%.1f");
       BeginDisabled(pick < 0);
-      if (Button(pick >= 0 ? ("Play as " + G.nat[pick].name).c_str() : "Pick a country", {260 * S, 32 * S}))
+      if (Button(pick >= 0 ? ("Play as " + mn[pick].name).c_str() : "Pick a country", {260 * S, 32 * S}))
         newGame(pick, aggr), started();
       EndDisabled();
       SameLine();
@@ -2167,29 +2253,108 @@ static void menuWin() {
       PushTextWrapPos();
       TextDisabled("A new country, an uprising, or a militant group, anywhere on Earth. You can also do this later in any game.");
       PopTextWrapPos();
+      if (!G.scene.empty() && Button("Use today's world instead")) newGame(-1, aggr), view::refreshColours();
       if (facForm()) menu = false, paused = true;
       PushFont(fHead, 18 * S);
       EndTabItem();
     }
-    if (BeginTabItem("Scenario")) {
+    bool sc = BeginTabItem("Scenarios");
+    if (sc) {
       PopFont();
-      head("Syria, 2014");
-      PushTextWrapPos();
-      TextUnformatted(
-          "The country has come apart. The government holds Damascus and the coast, the opposition holds the north-west, Kurdish "
-          "forces hold the north-east, and Islamic State has the desert between them. Everyone has a backer except one.");
-      PopTextWrapPos();
-      static int side = 0;
-      static const char* sd[] = {"Syrian government", "Syrian Opposition", "Kurdish Forces", "Southern Front"};
-      for (int i = 0; i < 4; i++) RadioButton(sd[i], &side, i);
-      if (Button("Start", {200 * S, 32 * S})) {
-        syria();
-        if (side)
-          for (size_t i = 0; i < G.nat.size(); i++)
-            if (G.nat[i].name == sd[side]) playAs((int)i);
-        started();
-        cam.z = tzoom = 13;
+      static int pick = -1, side = -1;
+      static bool happen = true, others = false;
+      if (pick >= (int)scenarios.size() || (pick >= 0 && G.scene != scenarios[pick].title)) pick = -1;
+      BeginChild("sl", {190 * S, 0}, ImGuiChildFlags_Borders);
+      for (int i = 0; i < (int)scenarios.size(); i++) {
+        auto& x = scenarios[i];
+        PushID(i);
+        auto p = GetCursorPos();
+        if (Selectable("##s", pick == i, 0, {0, 40 * S})) {
+          pick = i;
+          newGame(-1, aggr, &x);
+          view::refreshColours();
+          V2 c = lonlat((float)x.lon, (float)x.lat);
+          jump(c, (float)x.zoom);
+          side = x.play.empty() ? -1 : typeIdx(x.play[0]);
+        }
+        SetCursorPos({p.x + 4 * S, p.y});
+        PushFont(fHead, 17 * S);
+        TextUnformatted(x.title.c_str());
+        PopFont();
+        SetCursorPos({p.x + 4 * S, p.y + 20 * S});
+        TextDisabled("%d", x.y);
+        SetCursorPos({p.x, p.y + 45 * S});
+        PopID();
       }
+      Dummy({1, 1});
+      EndChild();
+      SameLine();
+      BeginGroup();
+      if (pick < 0) {
+        PushTextWrapPos();
+        TextDisabled("Pick a war. The map behind this window changes to show the borders of the time.");
+        PopTextWrapPos();
+      } else {
+        auto& x = scenarios[pick];
+        PushFont(fHead, 22 * S);
+        TextUnformatted(x.title.c_str());
+        PopFont();
+        TextDisabled("%s", dateStr(0).c_str());
+        PushTextWrapPos();
+        TextUnformatted(x.about.c_str());
+        PopTextWrapPos();
+        head("Your side");
+        BeginChild("pl", {0, -112 * S});
+        auto line = [&](int i) {
+          PushID(i);
+          auto p = GetCursorPos();
+          if (Selectable("##n", side == i, 0, {0, 21 * S})) side = i, focus(W.node[G.nat[i].cap], (float)x.zoom);
+          SetCursorPos(p);
+          flagName(i, 27);
+          SameLine(230 * S);
+          TextDisabled("%d brigades", brigades(i));
+          PopID();
+        };
+        std::set<int> done;
+        for (auto& c : x.play) {
+          int i = typeIdx(c);
+          if (i >= 0 && G.nat[i].alive) line(i), done.insert(i);
+        }
+        if (TreeNode("Every other country")) {
+          vector<std::pair<string, int>> l;
+          for (size_t i = 0; i < G.nat.size(); i++)
+            if (G.nat[i].alive && !done.count((int)i)) l.push_back({G.nat[i].name, (int)i});
+          std::sort(l.begin(), l.end());
+          for (auto& q : l) line(q.second);
+          TreePop();
+        }
+        EndChild();
+        Checkbox("Countries join when they really did", &happen);
+        tip("Real dates, as long as the countries involved still exist and aren't already friends. When it's your country, "
+            "you're asked first.");
+        Checkbox("Others may start wars of their own", &others);
+        BeginDisabled(side < 0 || !G.nat[side].alive);
+        if (Button(side >= 0 ? ("Play as " + G.nat[side].name).c_str() : "Pick a side", {250 * S, 32 * S})) {
+          G.follow = happen;
+          G.aiWars = others;
+          playAs(side);
+          started();
+          if (done.count(side))
+            jump(lonlat((float)x.lon, (float)x.lat), (float)x.zoom);  // one of the main sides: open on the war
+          else
+            cam.z = tzoom = (float)x.zoom;
+        }
+        EndDisabled();
+        SameLine();
+        if (Button("Just watch", {110 * S, 32 * S})) {
+          G.follow = happen;
+          G.aiWars = others;
+          playAs(-1);
+          started();
+          jump(lonlat((float)x.lon, (float)x.lat), (float)x.zoom);
+        }
+      }
+      EndGroup();
       PushFont(fHead, 18 * S);
       EndTabItem();
     }
@@ -2344,6 +2509,9 @@ static void click(ImVec2 m) {
         removeDead();
       }
       return;
+    case T_STRIKE:
+      doStrike(chipHover >= 0 && atWar(G.player, chips[chipHover].nat) ? chips[chipHover].w : w);
+      return;
     case T_AIR:
     case T_BASE: {
       int t = near();
@@ -2361,7 +2529,7 @@ static void click(ImVec2 m) {
               tell("You are not at war with them");
               return;
             }
-            if (len(W.node[t] - W.node[s.base]) * W.kmPer(W.node[t].y) > SQRANGE[s.kind]) {
+            if (len(W.node[t] - W.node[s.base]) * W.kmPer(W.node[t].y) > sqRange(s.kind)) {
               tell("Too far for this squadron");
               return;
             }
@@ -2436,9 +2604,12 @@ void input(float dt) {
       if (hit(ImGuiKey_F5)) tell(saveGame(saveDir + "/quick.sav") ? "Saved" : "Couldn't write the save file", false);
       if (hit(ImGuiKey_F9)) {
         string e;
-        if (loadGame(saveDir + "/quick.sav", e))
-          started(), tell("Loaded", false);
-        else
+        Cam was = cam;
+        if (loadGame(saveDir + "/quick.sav", e)) {
+          started();
+          jump({was.x, was.y}, was.z);
+          tell("Loaded", false);
+        } else
           tell(e);
       }
     }
@@ -2581,6 +2752,7 @@ void frame(float dt) {
     if (playing()) {
       armyWin();
       airWin();
+      strikeWin();
       logWin();
       prodWin();
       resWin();
@@ -2601,6 +2773,7 @@ void frame(float dt) {
     lostWin();
   }
   if (!menu) askWin();
+  drawAim();
   helpWin();
   if (msgT > 0) {
     if (tool == T_NONE) msgT -= dt;

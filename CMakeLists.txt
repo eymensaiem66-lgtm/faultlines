@@ -14,7 +14,7 @@ foreach(o WEBP_BUILD_ANIM_UTILS WEBP_BUILD_CWEBP WEBP_BUILD_DWEBP WEBP_BUILD_GIF
 endforeach()
 add_subdirectory(${T}/libwebp)
 find_package(Threads REQUIRED)
-set(SIM src/world.cpp src/war.cpp src/home.cpp src/nations.cpp)
+set(SIM src/world.cpp src/war.cpp src/home.cpp src/nations.cpp src/scenario.cpp src/strikes.cpp)
 add_executable(FaultLines src/main.cpp src/ui.cpp src/mapui.cpp src/render.cpp ${SIM} ${T}/glad/src/gl.c
   ${T}/imgui/imgui.cpp ${T}/imgui/imgui_draw.cpp ${T}/imgui/imgui_tables.cpp ${T}/imgui/imgui_widgets.cpp
   ${T}/imgui/backends/imgui_impl_glfw.cpp ${T}/imgui/backends/imgui_impl_opengl3.cpp)

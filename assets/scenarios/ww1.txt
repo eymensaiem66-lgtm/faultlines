@@ -1,0 +1,113 @@
+title "World War I"
+date 1914-08-04
+about "Europe's alliances have dragged each other over the edge. Germany is marching through Belgium to reach Paris before Russia is ready, Austria-Hungary is after Serbia, and nobody yet knows what trenches and machine guns will do."
+play DEU AUH FRA GBR RUS TUR SRB ITA BEL USA
+view 15 48.5 5
+scale gdp=8 othergdp=.25 otherpeople=.3 total=3 otherarmy=.4
+include empires.inc
+nation DEU "German Empire" gov=monarchy army=130 air=9 navy=36 q=1.48 gdp=240 people=67 flag=0,0,1a1a1a,f0f0ec,c8202c,ffffff color=6d7377
+nation AUH "Austria-Hungary" cap=Vienna gov=monarchy army=82 air=2 navy=11 q=1.0 gdp=110 people=52 flag=0,1,c8202c,f0f0ec,2f7d4a,c8a040 color=d8c67a
+nation FRA - army=92 air=7 navy=24 q=1.04 gdp=145 people=95 color=3f6fc0
+nation GBR "British Empire" army=30 air=4 navy=70 q=1.12 gdp=225 people=110 gov=monarchy
+nation RUS "Russian Empire" "cap=St. Petersburg" gov=monarchy army=122 air=5 navy=13 q=.76 gdp=230 people=170 color=5f8f5a
+nation TUR "Ottoman Empire" cap=Istanbul gov=monarchy army=44 navy=3 q=.86 gdp=25 people=23 color=b0503c
+nation ITA - army=44 air=1 navy=13 q=.86 gdp=95 people=37 gov=monarchy
+nation SRB "Serbia" cap=Belgrade army=17 q=1.05 gdp=4 people=4.5 gov=monarchy
+nation MNE - army=4 q=.95 gov=monarchy
+nation BEL - army=10 q=.98 gdp=32 people=18 gov=monarchy
+nation ROU - army=24 navy=1 q=.8 gdp=12 people=7.5 gov=monarchy
+nation BGR - army=22 q=.95 gdp=7 people=4.7 gov=monarchy
+nation GRC - army=12 navy=3 q=.85 gdp=7 people=4.8 gov=monarchy
+nation JPN - army=20 navy=24 q=.95 gdp=80 people=70 gov=monarchy
+nation USA - army=9 navy=36 q=1.0 gdp=517 people=109
+nation PRT - army=5 navy=1 gdp=7.5 people=14
+nation NLD - army=9 navy=4 gdp=25 people=52
+nation SWE - army=9 navy=5 gov=monarchy
+nation CHE - army=8
+nation ESP - army=10 navy=4 gdp=42 people=20 gov=monarchy
+nation IND - army=14 gdp=205 people=310 q=.85
+nation CAN - army=7 gdp=35 people=7.9
+nation AUS - army=6 navy=4 gdp=28 people=5
+nation NZL - army=3 gdp=5.5 people=1.1
+nation ZAF "South Africa" army=5 gdp=10 people=6
+nation CHN - cap=Beijing army=22 q=.6 gdp=240 people=440
+nation IRN "Persia" army=5 q=.55
+nation SAU "Nejd" army=5 q=.6
+nation THA "Siam" army=6 gov=monarchy
+nation ETH - army=8 q=.6 gov=monarchy
+own DEU DEU POL TZA RWA BDI CMR TGO NAM
+own AUH AUT HUN CZE SVK SVN HRV BIH
+own RUS RUS UKR BLR LTU LVA EST FIN MDA GEO ARM AZE KAZ UZB TKM KGZ TJK
+own TUR TUR SYR LBN ISR PSX JOR IRQ
+own ITA ITA LBY ERI
+own SRB SRB MKD KOS
+own JPN JPN KOR PRK TWN
+poly JPN RUS 141.6 45.7 144.9 45.7 144.9 50 141.6 50
+own AUS AUS PNG
+poly DEU PNG 140.7 -1.5 140.7 -5 144 -5.6 147.9 -8 149 -8 151 -7 157 -7 156 -1.5
+poly GBR CHN 113.8 22.55 114.5 22.55 114.5 22.1 113.8 22.1
+poly DEU FRA 5.92 49.52 6.0 49.0 6.6 48.72 7.05 48.45 7.05 48.1 6.9 47.85 7.05 47.45 7.6 47.35 8.5 48.95 8.4 49.3 6.4 49.6
+poly DEU RUS 19.3 54.2 23 54.3 23 55.4 19.3 55.4
+poly DEU LTU 20.7 55.95 21.45 55.9 21.7 55.4 22.7 55.1 22.7 54.9 20.7 54.8
+poly DEU DNK 8.2 54.7 8.2 55.35 9.9 55.35 10.1 54.7
+poly RUS POL 22.7 54.5 22.7 53.9 22.3 53.65 21.6 53.45 20.9 53.2 20.3 53.12 19.7 53.0 19.0 52.95 18.75 52.8 18.35 52.65 18.0 52.3 17.75 52.0 17.95 51.65 18.1 51.3 18.6 50.95 19.0 50.65 19.1 50.25 19.9 50.22 20.4 50.27 21.0 50.35 21.8 50.72 22.4 50.5 23.4 50.35 24.3 50.5 25 52 25 54.5
+poly AUH POL 18.4 49.9 18.95 49.95 19.1 50.2 19.9 50.22 20.4 50.27 21.0 50.35 21.8 50.72 22.4 50.5 23.4 50.35 24.3 50.5 25 48.5 18.3 48.8
+poly AUH UKR 21.9 47.8 22 49.2 23.5 50.4 24.2 50.45 25 50.3 25.5 50.0 26.15 49.75 26.25 48.6 26.6 48.3 26.2 47.9 24.5 47.6
+poly AUH ROU 20 46.3 20 48.3 25 48.1 26.1 48.3 26.4 47.7 25.6 47.2 25.9 46.7 26.2 46.2 26.15 45.75 25.5 45.45 24.5 45.55 23.3 45.35 22.6 45.1 22.5 44.55 21.3 44.6 20 45.5
+poly AUH SRB 18.7 46.4 21.7 46.4 21.6 44.9 20.65 44.92 20.35 44.88 20.1 44.75 19.0 44.9 18.7 45.5
+poly AUH ITA 10.4 46.75 10.55 45.85 11.2 45.8 11.8 46.25 12.3 46.6 12.6 47.2 10.4 47.2
+poly AUH ITA 13.35 46.65 13.42 45.68 13.6 45.4 14 45.4 14 46.65
+poly ROU BGR 26.5 44.2 26.7 43.85 28.0 43.4 28.8 43.35 28.8 43.95
+poly BGR GRC 24.8 41.6 24.85 40.8 26.1 40.65 26.7 41.4 26.4 41.9
+poly RUS TUR 41.4 41.7 41.6 41.0 42.2 40.6 42.3 40.2 43.0 40.05 44 39.9 44.9 39.5 45.2 40 43.8 41.3 42.5 41.8
+poly TUR SAU 34 29.6 37.5 29.6 38 26.5 40.5 23 41.6 20.5 42.8 18 43.6 16.8 42 15.8 38 19.5 34 27.5
+poly TUR YEM 41.5 18 45.4 17.4 45 14.1 43.5 12.9 42 14
+poly ITA SOM 40.5 -2 40.5 5 45 5.5 48.9 8 51.8 12.5 52 8 45 -1
+lord GBR IND CAN AUS NZL ZAF
+bloc "Triple Entente" FRA GBR RUS BEL SRB MNE IND CAN AUS NZL ZAF
+bloc "Central Powers" DEU AUH
+war "The Great War" DEU AUH / FRA RUS GBR SRB BEL MNE IND CAN AUS NZL ZAF
+mass DEU 6.4 50.0 2.3 74
+mass DEU 21 53.6 2.4 14
+mass DEU 9 51.5 4 8
+mass AUH 24.5 49.4 2.5 56
+mass AUH 19.5 44.9 1.8 30
+mass FRA 6 48.7 2 62
+mass FRA 4.6 49.7 1.5 24
+mass GBR 1.5 52 2 45
+mass RUS 23.6 51 3.2 50
+mass RUS 22.6 54.3 2.2 30
+mass BEL 5 50.7 1 100
+mass TUR 42 39.8 2.5 25
+mass TUR 28.5 40.8 2 35
+mass IND 74 31 5 60
+hate TUR RUS -60
+hate BGR SRB -60
+hate BGR ROU -30
+hate GRC TUR -45
+hate ITA AUH -35
+hate JPN DEU -40
+hate GRC BGR -40
+on 1914-08-20 land GBR 8 2.6 50.4
+on 1914-08-23 join JPN with GBR against DEU
+on 1914-10-29 join TUR with DEU against RUS
+on 1915-03-10 land IND 6 48 30.3
+on 1915-04-25 land AUS 4 32.5 31
+on 1915-05-23 join ITA with FRA against AUH
+on 1915-10-14 join BGR with DEU against SRB
+on 1916-01-20 land GBR 14 2.4 50.6
+on 1916-03-09 join PRT with GBR against DEU
+on 1916-08-27 join ROU with RUS against AUH
+on 1917-04-06 join USA with FRA against DEU
+on 1917-06-29 join GRC with FRA against BGR
+on 1917-10-20 land USA 12 6 48.6
+on 1918-05-10 land USA 24 4.5 49
+town Istanbul Constantinople
+town "St. Petersburg" Petrograd
+town Wrocław Breslau
+town Gdańsk Danzig
+town Poznań Posen
+town Lviv Lemberg
+town Kaliningrad Königsberg
+town Bratislava Pressburg
+town Baku Baku

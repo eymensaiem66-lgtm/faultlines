@@ -77,7 +77,7 @@ bool loadWorld(const string& dir, string& err);
 V2 along(const Edge& e, bool rail, float t, float* ang = nullptr);
 
 /* ---------- things armies use ---------- */
-enum Eq { RIFLE, SHELL, TRUCK, AFV, TANK, GUN, AA, DRONE, JET, BOMB, MISSILE, SHIP, EQN };
+enum Eq { RIFLE, SHELL, TRUCK, AFV, TANK, GUN, AA, DRONE, JET, BOMB, MISSILE, SHIP, ROCKET, OWDRONE, BALLISTIC, EQN };
 struct EqDef {
   const char* name;
   float days, steel, money, oil;
@@ -144,7 +144,8 @@ struct Flight {
   uint8_t kind;
   Mission mission;
   int target;
-  bool back = false, dead = false;
+  bool back = false, dead = false, manual = false;
+  int8_t aim = -1;  // a building to go for, 100 for troops, -1 for anything
 };
 extern const char* SQK[4];
 extern const float SQRANGE[4];
@@ -253,9 +254,18 @@ struct Nation {
   std::map<int, int> claim;
   Hist hist;
   int think = 0;
+  bool fixedIdeo = false;
+  int sit = 0;  // stays on the defensive until this day
+};
+struct Dated {  // something that happened on a known day
+  int day = 0, a = -1, b = -1, c = -1, n = 0;
+  V2 p;
+  string what, text;
+  bool done = false;
 };
 struct War {
   int id, since;
+  bool grand = false;  // fought to the end, no early way out
   vector<int> A, B;
   std::map<int, float> dead;
   string name;
@@ -317,6 +327,13 @@ struct Game {
   bool freeze = false, freeAll = false, instant = false;
   float aiAggr = 1;
   bool over = false;
+  int y0 = 2027, m0 = 1, d0 = 1;  // the first day
+  float total = 1;                // how much of the country works for the war
+  bool follow = true;             // dated events happen
+  vector<Dated> dated;
+  vector<int> brig;
+  string scene;
+  bool keepNote = false;
   int day() const { return tick / TICKS; }
 };
 extern Game G;
@@ -347,7 +364,8 @@ extern vector<std::pair<int, int>> dirtyBlocks;
 extern bool allDirty;  // parts of the control grid the screen must refresh
 
 /* ---------- running the world ---------- */
-void newGame(int player, float aggr);
+struct Scenario;
+void newGame(int player, float aggr, const Scenario* sc = nullptr);
 void addNations();
 void step();
 void daily();
@@ -408,6 +426,56 @@ extern const char* TECHWHAT[6];
 float templateCost(const Template& t);
 void setPolicy(int n, int p, int opt);
 string trade(int n, int what, float qty);
+struct Scenario {
+  string file, title, about;
+  int y = 2027, m = 1, d = 1;
+  double lon = 0, lat = 30, zoom = 4;
+  vector<string> play;
+  vector<vector<string>> cmd;
+};
+extern vector<Scenario> scenarios;
+extern Scenario today;
+void loadScenarios(const string& dir);
+string scenarioTrouble();
+void modernTowns();
+void scenarioWorld(const Scenario& s);
+int scenarioPost(const Scenario& s, int n, const vector<int>& towns);
+void scenarioPolitics(const Scenario& s);
+void scenarioWars(const Scenario& s);
+void datedEvents();
+void runDated(int i);
+int dayNo(int y, int m, int d);
+V2 lonlat(float lon, float lat);
+const vector<Nation>& modernNations();
+// what exists in the year being played
+int year();
+bool eqOK(int e);
+bool bnOK(int b);
+bool sqOK(int k);
+const char* eqName(int e);
+const char* bnName(int b);
+const char* sqName(int k);
+float sqRange(int k);
+
+const int STRIKES = 5;
+struct StrikeDef {
+  const char* name;
+  Eq eq;
+  float range, speed, town, men, stop;
+  const char* what;
+};
+const StrikeDef& strikeDef(int w);
+bool strikeOK(int w);
+const char* strikeName(int w);
+float strikeRange(int w);
+bool strikeFrom(int n, int w, V2 p, V2& from);
+int raidReady(int n, V2 p, vector<int>* ids = nullptr);
+int strikeFoe(int n, V2 p);
+string strike(int n, int w, int count, V2 p, int aim);
+void missiles();
+float strikeWant(int n, int e, int brig);
+void aiStrikes(int n);
+
 struct FactionSpec {
   string name;
   Flag flag;

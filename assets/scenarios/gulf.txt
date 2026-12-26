@@ -1,0 +1,36 @@
+title "Gulf War"
+date 1991-01-17
+about "Iraq swallowed Kuwait in a day last August. The deadline to leave has passed, the largest coalition since World War II is lined up in the Saudi desert, and the bombing has begun."
+play USA IRQ SAU GBR EGY FRA SYR
+view 46.8 29.8 15
+scale gdp=2 othergdp=.7 otherpeople=.72 total=1.6 otherarmy=.7
+include coldwar.inc
+own DEU DEU
+own ETH ETH ERI
+own ISR ISR PSX
+own IRQ IRQ KWT
+nation DEU "Germany" cap=Berlin
+nation RUS - army=130 air=80 navy=34 q=1.0 gdp=1700 people=290
+nation USA - army=70 air=100 navy=84 q=1.32 gdp=5790 people=253
+nation IRQ - army=62 air=16 q=.78 gdp=60 people=19 gov=nationalist
+nation SAU - army=14 air=8 navy=1 q=.92 gdp=145 people=16.5 gov=monarchy
+nation GBR - army=16 air=20 navy=22 q=1.2 gov=monarchy
+nation FRA - army=20 air=18 navy=14 q=1.12
+nation EGY - army=30 air=14 gdp=145 people=57
+nation SYR - army=24 air=12 people=13
+nation IRN - army=30 air=8 gdp=210 people=56 gov=religious
+nation TUR - army=36 air=16
+bloc "NATO" USA GBR FRA CAN ITA NLD BEL LUX DNK NOR PRT ISL DEU GRC TUR ESP
+bloc "Coalition" USA SAU GBR FRA EGY SYR ARE QAT BHR OMN
+war "Gulf War" USA SAU GBR FRA EGY SYR / IRQ
+mass IRQ 47.6 29.4 .8 46
+mass IRQ 46.6 30.6 1.0 26
+mass SAU 47 28 1.4 70
+mass USA -95 38 14 55
+on 1991-01-17 land USA 14 46.5 28.4
+on 1991-01-17 land GBR 3 47 28.2
+on 1991-01-17 land FRA 2 44.5 29
+on 1991-01-17 land EGY 4 46.2 28.4
+on 1991-01-17 land SYR 2 46 28.4
+on 1991-02-10 land USA 8 45 28.8
+on 1991-02-28 truce USA IRQ

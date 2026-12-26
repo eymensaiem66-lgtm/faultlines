@@ -23,7 +23,15 @@ The first time, Windows may say it doesn't recognise the app, because the game i
 - **Politics.** Six classes, powerful figures, eight laws, unrest and coups.
 - **Diplomacy with reasons.** Countries tell you why they like or hate you. Alliances, sponsors, puppets, peace deals.
 - **Sandbox tools.** Paint land, place brigades, start wars, switch country at any time.
-- **Scenario:** Syria, 2014.
+- **Twelve historical wars.** World War I, World War II, Barbarossa, the 1948 Arab-Israeli war, Korea, Vietnam, the Six-Day War, Yom Kippur, Iran-Iraq, the Cold War turning hot in 1983, the Gulf War and Syria 2014. Each has its own borders, countries, armies and weapons, and other countries join on the real dates unless you switch that off.
+- **Strikes you aim yourself.** Air raids, rockets, attack drones, cruise missiles and ballistic missiles. Build them in your factories, pick a target and what to aim for, and launch. Air defence shoots some down, and the other side fires back.
+- **Armed groups on today's map.** Hezbollah, the Houthis, Hamas, Iraqi militias, Islamic State, the Mexican cartels, ELN, FARC dissidents, Clan del Golfo, PCC, Comando Vermelho and more, along with breakaway regions such as Transnistria. You can play any of them. Sizes and territory are rough.
+
+![Picking a war](docs/scenarios.jpg)
+
+![Poland, September 1939](docs/ww2.jpg)
+
+![Choosing a missile target](docs/strikes.jpg)
 
 ![A battle explained](docs/battle.jpg)
 
@@ -58,9 +66,13 @@ cmake --build build --config Release
 | `src/war.cpp` | Movement, battles, control of the ground |
 | `src/home.cpp` | Supply, air war, economy, politics, unrest |
 | `src/nations.cpp` | Diplomacy, AI, your own factions, saving |
+| `src/strikes.cpp` | Air raids, rockets and missiles |
+| `src/scenario.cpp` | Reads the wars in `assets/scenarios` |
 | `src/render.cpp` | The map picture |
 | `src/mapui.cpp`, `src/ui.cpp` | Symbols, windows, mouse and keys |
 | `src/world.cpp` | Map loading and balance tables |
+
+The wars are plain text files, so you can change them or add your own without building anything. See [docs/scenarios.md](docs/scenarios.md).
 
 ## Credits
 

@@ -152,6 +152,7 @@ int brigades(int n) {
 }
 int brigadeCap(int n) {
   auto& c = G.nat[n];
+  if (c.kind == MILITANT) return int(4 + c.seq[0] * 1.5f + c.share * 900);  // cells, not a people's army
   return int((8 + c.seq[0] * 2.9f + c.share * 900 + (c.kind ? 14 : 0)) * (1 + .3f * c.draft));
 }
 
@@ -593,7 +594,7 @@ void moveUnits() {
       float v = e.sea ? 9 : (e.lvl == 2 ? 1.15f : e.lvl ? 1 : .55f) / (1 + (b < W.NT ? W.town[b].rough * .7f : 0));
       if (!e.sea) {
         int c = W.cell(u.p);
-        if (c >= 0 && G.own[c] != SEA && atWar(u.nat, G.own[c])) v *= .38f;
+        if (c >= 0 && G.own[c] != SEA && atWar(u.nat, G.own[c])) v *= year() < 1918 ? .15f : .38f;
       }
       float end = u.path.empty() ? u.stop : 1, km = e.km + (e.sea && u.a < W.NT ? 180 : 0), can = left * v / km, need = end - u.t;
       if (can < need) {
@@ -761,7 +762,7 @@ void fight() {
     b.terrain = 1 + .5f * ru;
     b.fort = 1 + (inTown ? .15f * G.ts[b.town].b[B_FORT] : 0);
     b.city = inTown ? 1 + std::min(.4f, std::sqrt(W.town[b.town].pop) * .18f) : 1;
-    b.dug = 1 + .2f * dg;
+    b.dug = 1 + (year() < 1919 ? 1.0f : .2f) * dg;  // trenches
     b.eng = 1 + std::min(.2f, engs * .06f);
     b.flank = 1 + .13f * (dirs - 1);
     bool sea = G.units[F[0]].e >= 0 && W.edge[G.units[F[0]].e].sea;
@@ -774,13 +775,13 @@ void fight() {
     for (int i : E) {
       auto& u = G.units[i];
       u.fight = 1;
-      hurt(u, a / E.size() * .00085f, a / E.size() * .00020f);
+      hurt(u, a / E.size() * .00085f / (.5f + .5f * G.nat[u.nat].q), a / E.size() * .000105f / (.5f + .5f * G.nat[u.nat].q));
     }
     for (int i : F) {
       auto& u = G.units[i];
       u.fight = 2;
       u.dug = false;
-      hurt(u, d / F.size() * .00062f, d / F.size() * .00016f);
+      hurt(u, d / F.size() * .00062f / (.5f + .5f * G.nat[u.nat].q), d / F.size() * .000095f / (.5f + .5f * G.nat[u.nat].q));
       u.vx = len(u.p - T.p) < .34f ? 0 : clampv((b.r - .48f) * 1.7f, 0.f, .6f);
     }
     for (int i : wait) {

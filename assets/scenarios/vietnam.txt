@@ -1,0 +1,63 @@
+title "Vietnam War"
+date 1965-03-08
+about "US Marines have just waded ashore at Da Nang. The Saigon government controls the cities, the Viet Cong control much of the night, and the North keeps men and shells moving south."
+play VNM RVN USA VCG LAO KHM CHN RUS
+view 107.5 15.5 13
+scale gdp=5 othergdp=.45 otherpeople=.5 total=2 otherarmy=.6
+include coldwar.inc
+own GBR GBR BRN YEM ARE QAT BHR ZWE BWA LSO SWZ MUS FJI SLB GUY BHS BLZ
+own PRT PRT AGO MOZ GNB CPV STP TLS
+own ESP ESP SAH GNQ
+own FRA FRA DJI COM
+own ZAF ZAF NAM
+own AUS AUS PNG
+own PAK PAK BGD
+own ETH ETH ERI
+own NLD NLD SUR
+own MYS MYS SGP
+nation RUS - army=140 air=70 navy=26 q=1.0 gdp=1010 people=230
+nation USA - army=60 air=70 navy=76 q=1.12 gdp=3190 people=194
+nation VNM "North Vietnam" cap=Hanoi army=28 air=4 q=.95 gdp=12 people=17 gov=socialist
+nation RVN "South Vietnam" "cap=Ho Chi Minh City" army=38 air=10 q=1.0 gdp=16 people=16 gov=junta flag=5,0,e8c840,c83030,e8c840,ffffff color=d8c050 area=Asia
+nation LAO - army=5 q=.6 people=2.6 gdp=2 gov=monarchy
+nation KHM "Cambodia" army=5 q=.6 people=6 gdp=5 gov=monarchy
+nation THA - army=16 air=4 people=31 gdp=40 gov=monarchy
+nation CHN - army=130 air=30 navy=4 q=.82 gdp=505 people=715 gov=socialist
+nation KOR - army=24 air=5 people=28 gdp=38 gov=junta
+nation PRK - army=26 air=8 people=12 gdp=17
+nation AUS - army=5 air=4 navy=4
+nation GBR - army=18 air=20 navy=26
+own VNM VNM
+poly RVN VNM 103 8 110.5 8 110.5 17.02 103 17.02
+bloc "NATO" USA GBR FRA CAN ITA NLD BEL LUX DNK NOR PRT ISL DEU GRC TUR
+bloc "Warsaw Pact" RUS POL CZE HUN ROU BGR GDR
+ally RUS VNM
+ally CHN VNM
+ally USA RVN
+ally USA THA
+ally USA KOR
+ally USA AUS
+rebels VCG "Viet Cong" uprising socialist 106.2 11.8 7 11 VNM 2,1,c83030,3a78c0,3a78c0,f5c93a
+war "Vietnam War" VNM VCG / RVN USA
+hate CHN USA -45
+hate RUS USA -45
+hate KHM RVN -20
+mass VNM 106 17.8 1.6 45
+mass VNM 105.8 20.8 1.4 35
+mass RVN 106.7 11 1.6 45
+mass RVN 108 16 1.2 25
+mass RVN 108 13.8 1.4 15
+mass USA -95 38 14 80
+on 1965-03-08 land USA 5 108.2 16.1
+on 1965-05-03 land USA 5 107 10.6
+on 1965-07-28 land USA 9 109.2 13.8
+on 1965-08-01 join AUS with USA against VNM
+on 1965-08-02 land AUS 1 107 10.6
+on 1965-10-01 join KOR with RVN against VNM
+on 1965-10-05 land KOR 5 109.2 13
+on 1965-11-01 land VNM 6 107.8 14.2
+on 1966-06-01 land USA 10 106.8 11.1
+on 1967-03-01 land USA 8 108.1 15.8
+on 1968-01-30 land VCG 14 106.6 11
+on 1968-01-30 say "Tet: Viet Cong units have appeared around Saigon"
+town "Ho Chi Minh City" Saigon

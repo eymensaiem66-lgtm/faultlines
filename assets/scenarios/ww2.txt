@@ -1,0 +1,139 @@
+title "World War II"
+date 1939-09-01
+about "German tanks crossed into Poland at dawn. Britain and France have promised to fight for Warsaw, the Soviet Union has its own secret deal over who gets what, and Japan is already two years into its war in China."
+play DEU POL FRA GBR RUS ITA JPN CHN USA FIN
+view 14 51.5 5.5
+scale gdp=8 othergdp=.3 otherpeople=.36 total=3 otherarmy=.5
+include ww2world.inc
+nation DEU "Germany" gov=nationalist army=116 air=52 navy=11 q=1.75 gdp=540 people=86 flag=0,0,1a1a1a,f0f0ec,c8202c,ffffff color=5a5f63
+nation FRA - army=94 air=26 navy=22 q=.82 gdp=215 people=110 color=3f6fc0
+nation GBR - army=30 air=34 navy=62 q=1.08 gdp=310 people=125
+nation POL - army=36 air=8 navy=1 q=.74 gdp=76 people=35 gov=junta cap=Warsaw
+nation RUS - army=132 air=60 navy=9 q=.80 gdp=430 people=170
+nation ITA - army=60 air=26 navy=22 q=.78 gdp=155 people=60 gov=nationalist
+nation JPN - army=64 air=34 navy=44 q=1.05 gdp=200 people=100
+nation CHN - army=96 air=3 q=.62 gdp=250 people=400
+nation USA - army=12 air=20 navy=52 q=1.0 gdp=860 people=147
+nation SVK - army=4 gov=nationalist people=2.6 gdp=6
+nation HUN - army=12 air=3 people=10 gdp=25 gov=monarchy
+nation ROU - army=24 air=6 q=.8 people=20 gdp=26 gov=monarchy
+nation BGR - army=14 air=2 people=6.3 gdp=10 gov=monarchy
+nation YUG "Yugoslavia" cap=Belgrade army=26 air=5 navy=1 q=.8 people=16 gdp=22 gov=monarchy flag=0,0,2a4a9a,f0f0ec,c02a2a,ffffff color=7a86b8
+nation GRC - army=16 air=2 navy=2 q=.98 people=7.2 gdp=19 gov=junta
+nation TUR - army=24 air=3 navy=2 people=17.5 gdp=32
+nation FIN - army=12 air=2 q=1.6 people=3.7 gdp=12
+nation SWE - army=12 air=3 navy=5 people=6.3 gdp=32 gov=monarchy
+nation NOR - army=6 people=3 gdp=12 gov=monarchy
+nation DNK - army=4 people=3.9 gdp=21 gov=monarchy
+nation NLD - army=11 air=2 navy=5 people=78 gdp=90 gov=monarchy
+nation BEL - army=20 air=3 people=22 gdp=45 gov=monarchy
+nation ESP - army=18 air=4 navy=3 q=.75 people=26 gdp=45 gov=nationalist
+nation PRT - army=6 people=17 gdp=14 gov=nationalist
+nation CHE - army=12 q=1.05 people=4.2 gdp=27
+nation EGY - army=4 people=16 gdp=18 gov=monarchy
+nation IRQ - army=4 people=3.7 gdp=4 gov=monarchy
+nation IND - army=16 air=2 people=380 gdp=270 q=.85
+nation CAN - army=6 air=3 navy=3 people=11 gdp=52
+nation AUS - army=7 air=3 navy=5 people=7 gdp=40
+nation NZL - army=3 people=1.6 gdp=10
+nation ZAF - army=4 people=10 gdp=26
+nation MNG - army=3 gov=socialist
+nation THA - army=8 people=15 gdp=12
+own DEU DEU AUT CZE
+own RUS RUS UKR BLR GEO ARM AZE KAZ UZB TKM KGZ TJK
+own YUG SRB MKD KOS MNE BIH HRV SVN
+own ITA ITA LBY ERI ETH SOM ALB
+own FRA FRA DZA TUN MAR SEN MLI BFA NER CIV GIN BEN MRT TCD CAF COG GAB MDG COM DJI VNM LAO KHM SYR LBN CMR TGO
+own DNK DNK ISL
+own ROU ROU MDA
+poly DEU RUS 19.3 54.2 23 54.3 23 55.4 19.3 55.4
+poly DEU LTU 20.7 55.95 21.45 55.9 21.7 55.4 22.7 55.1 22.7 54.9 20.7 54.8
+poly DEU POL 13.9 54.4 17.95 55 17.9 54.4 17.4 53.9 17.05 53.55 16.95 53.1 16.0 52.9 15.9 52.4 15.8 52.1 16.4 51.8 17.3 51.55 18.1 51.2 18.65 50.95 18.75 50.6 18.93 50.38 18.6 50.28 18.35 50.05 18.2 49.8 14 49.8
+poly DEU POL 18.3 54.6 18.45 54.15 18.85 53.7 19.6 53.5 20.4 53.3 21.5 53.55 22.5 53.75 22.85 54.05 22.85 54.6
+poly POL BLR 22.8 51.3 27.8 51.3 27.6 52.3 27.1 53.1 26.8 53.8 27.3 54.6 27.9 55.3 28.0 55.95 23 56.1
+poly POL UKR 23.3 51.8 27.75 51.7 27.2 51.0 26.8 50.4 26.2 50.0 26.2 48.55 25.2 48.3 24.9 47.95 24.5 48.05 23.1 48.8 22.5 49.1 22.4 49.7
+poly HUN UKR 21.8 48.95 23.1 48.8 24.5 48.05 24.6 47.8 21.8 47.8
+poly ROU UKR 24.9 47.6 25.15 48.25 26.4 48.6 27.8 48.45 28 47.8
+poly ROU UKR 28 45.1 30.6 45.2 30.5 46.05 29.6 46.5 28.9 46.3 28 46
+poly POL LTU 24.2 53.7 24.5 54.55 25.0 55.0 26.0 55.4 26.9 55.4 26.9 53.7
+poly HUN SVK 17.1 47.5 17.6 48.1 18.5 48.15 19.7 48.25 20.9 48.68 21.35 48.82 22.3 48.5 22.3 48.1 20 47.8
+poly FIN RUS 27.6 60.3 29.9 60.1 30.6 61 32.6 61.2 32.7 61.9 31.4 63 28.5 61.6
+poly ITA HRV,SVN 13.3 46.5 14.0 46.2 14.4 45.5 14.35 45.2 14.2 44.6 13.3 44.6
+poly ROU BGR 26.5 44.2 26.7 43.85 28.0 43.4 28.8 43.35 28.8 43.95
+poly JPN CHN 113.5 42.2 111 41.3 110.6 40.4 112 37.4 111.5 35.2 114.5 34.8 116.6 33.3 115 31.6 113.7 30.2 115.5 29.4 117.5 30.1 119.4 29.9 122.8 29.8 123 37.5 119.9 40.1 118 41.3 116.4 42.3
+poly JPN CHN 112.7 23.6 114.3 23.7 114.7 22.3 112.9 21.8
+poly JPN CHN 108.2 17.9 111.4 17.9 111.4 20.3 108.2 20.3
+lord GBR IND CAN AUS NZL ZAF EGY IRQ
+lord DEU SVK
+lord JPN MCK
+lord RUS MNG
+bloc "Axis" DEU ITA SVK
+bloc "Allies" GBR FRA POL IND CAN AUS NZL ZAF
+war "World War II" DEU SVK / POL
+war "War in China" JPN MCK / CHN
+sit 1940-05-10 FRA GBR IND AUS NZL CAN ZAF BEL NLD LUX
+pact DEU RUS 660
+pact JPN RUS 2100
+pact ITA FRA 280
+pact ITA GBR 280
+mass DEU 17.8 51.0 2 36
+mass DEU 18.0 53.6 1.6 22
+mass DEU 21 54 1.8 18
+mass DEU 7 50.2 1.8 18
+mass POL 19 51.8 2.2 60
+mass POL 21 52.4 1.6 25
+mass FRA 6.4 49 2 60
+mass FRA 3.6 50 1.6 25
+mass GBR -0.5 52 2 55
+mass GBR 31.5 31 3 0
+mass RUS 28.5 52 4 45
+mass RUS 30.5 59.8 2 22
+mass RUS 133 47 6 14
+mass JPN 116 36 5 60
+mass CHN 112 32.5 5 65
+mass FIN 29 61 2 70
+hate DEU FRA -60
+hate DEU GBR -50
+hate RUS POL -60
+hate RUS FIN -55
+hate RUS JPN -40
+hate RUS ROU -45
+hate ITA GRC -40
+hate ITA YUG -35
+hate JPN USA -35
+hate HUN ROU -50
+hate DEU RUS -30
+hate DEU NOR -10
+on 1939-09-03 join GBR with POL against DEU
+on 1939-09-03 join FRA with POL against DEU
+on 1939-09-03 join IND with GBR against DEU
+on 1939-09-03 join AUS with GBR against DEU
+on 1939-09-03 join NZL with GBR against DEU
+on 1939-09-06 join ZAF with GBR against DEU
+on 1939-09-10 join CAN with GBR against DEU
+on 1939-09-17 war RUS POL
+on 1939-10-10 land GBR 9 3 50.6
+on 1939-11-30 war RUS FIN
+on 1940-04-09 war DEU NOR
+on 1940-04-09 war DEU DNK
+on 1940-05-10 join NLD with GBR against DEU
+on 1940-05-10 join BEL with GBR against DEU
+on 1940-05-10 join LUX with GBR against DEU
+on 1940-06-10 join ITA with DEU against GBR
+on 1940-10-28 war ITA GRC
+on 1940-11-20 join HUN with DEU against GBR
+on 1940-11-23 join ROU with DEU against GBR
+on 1941-04-06 war DEU YUG
+on 1941-06-22 war DEU RUS
+on 1941-12-07 war JPN USA
+on 1941-12-08 join GBR with USA against JPN
+on 1941-12-08 join AUS with USA against JPN
+on 1941-12-08 join CHN with USA against JPN
+on 1941-12-11 join USA with GBR against DEU
+on 1942-11-08 land USA 12 -0.6 35.6
+on 1944-06-06 land USA 18 -0.6 49.2
+on 1944-06-06 land GBR 12 -0.2 49.2
+on 1945-08-09 war RUS JPN
+town Gdańsk Danzig
+town Lviv Lwów
+town Vilnius Wilno

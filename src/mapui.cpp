@@ -21,9 +21,9 @@ void outText(ImDrawList* d, ImFont* f, float sz, ImVec2 p, ImU32 c, const char* 
 }
 
 /* ---------- flags ---------- */
-void drawFlag(ImDrawList* d, ImVec2 p, float w, int n) {
+void drawFlag(ImDrawList* d, ImVec2 p, float w, int n) { drawFlag(d, p, w, G.nat[n]); }
+void drawFlag(ImDrawList* d, ImVec2 p, float w, const Nation& N) {
   float h = w * .68f;
-  auto& N = G.nat[n];
   if (N.flag >= 0) {
     int c = N.flag % 16, r = N.flag / 16;
     float U = 1 / 16.f, V = 45.f / flagH;
@@ -387,6 +387,34 @@ static void traffic(float dt) {
     }
   for (auto& f : G.flights) {
     if (!vis(f.p, 8)) continue;
+    if (f.kind >= 10) {
+      if (f.t <= 0) continue;
+      auto& q = smooth[-f.id];
+      if (!q.x) q = f.from;
+      q = q + (f.p - q) * std::min(1.f, dt * 6);
+      float whole = std::max(.01f, len(f.to - f.from)), done = clampv(len(q - f.from) / whole, 0.f, 1.f);
+      bool high = f.kind == 14 || f.kind == 11;
+      float up = high ? std::sin(done * 3.14159f) * std::min(9.f, whole * .22f) : .25f;
+      V2 p = view::project(q, up),
+         o = view::project(q - (f.to - f.from) * (std::min(.12f, done)),
+                           high ? std::sin(std::max(0.f, done - .12f) * 3.14159f) * std::min(9.f, whole * .22f) : .25f);
+      V2 d = p - o;
+      float l = std::max(.01f, len(d));
+      d = d * (1 / l);
+      float s = (f.kind == 11 ? 4.5f : f.kind == 12 ? 6 : 8) * S;
+      ImU32 k = sideCol(f.nat, 1);
+      for (int i = 0; i < 6; i++)
+        dl->AddLine(iv(o + d * (l * i / 6)), iv(o + d * (l * (i + 1) / 6)), IM_COL32(255, 226, 190, 22 + 26 * i),
+                    (1 + i * .22f) * S);
+      auto P = [&](float x, float y) { return ImVec2(p.x + (d.x * x - d.y * y) * s, p.y + (d.y * x + d.x * y) * s); };
+      if (f.kind == 12)
+        dl->AddTriangleFilled(P(1, 0), P(-.7f, .8f), P(-.7f, -.8f), k);
+      else
+        dl->AddQuadFilled(P(1.1f, 0), P(.2f, .3f), P(-1, .3f), P(-1, -.3f), k),
+            dl->AddTriangleFilled(P(1.1f, 0), P(-1, -.3f), P(.2f, -.3f), k);
+      dl->AddCircleFilled(P(-1.1f, 0), 1.8f * S, IM_COL32(255, 190, 90, 255), 8);
+      continue;
+    }
     auto& q = smooth[-f.id];
     if (!q.x || len(q - f.p) > 60)
       q = f.p;
@@ -605,7 +633,7 @@ void drawMap(float dt) {
     for (auto& s : G.squads)
       if (s.id == airShow && s.base >= 0) {
         V2 b = W.node[s.base];
-        float R = SQRANGE[s.kind] / W.kmPer(b.y);
+        float R = sqRange(s.kind) / W.kmPer(b.y);
         vector<ImVec2> v;
         for (int i = 0; i < 72; i++)
           v.push_back(iv(view::project({b.x + std::cos(i * .0873f) * R, b.y + std::sin(i * .0873f) * R})));

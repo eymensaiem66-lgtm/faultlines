@@ -15,7 +15,10 @@ const EqDef EQ[EQN] = {{"Rifles", .02f, .004f, .004f, 0, "Every battalion"},
                        {"Aircraft", 9, .9f, 2.2f, .1f, "Squadrons"},
                        {"Guided bombs", .22f, .03f, .06f, 0, "Air strikes"},
                        {"Cruise missiles", 1.4f, .10f, .5f, 0, "Long range strikes"},
-                       {"Warships", 60, 9, 12, .5f, "Sea control"}};
+                       {"Warships", 60, 9, 12, .5f, "Sea control"},
+                       {"Rockets", .10f, .02f, .02f, 0, "Rocket salvos you aim yourself"},
+                       {"Attack drones", .35f, .03f, .08f, 0, "Cheap long range strikes"},
+                       {"Ballistic missiles", 2.6f, .25f, 1.0f, .02f, "Long range strikes that are hard to stop"}};
 //                                      atk  def  km/h width men   rifles shells trucks afv tanks guns aa drones
 const BnDef BN[BNN] = {{"Infantry", "Inf", 5, 9, 4.2f, 1, 700, {600, 6, 6, 0, 0, 0, 0, 2}},
                        {"Motor infantry", "Mot", 6, 8, 9, 1, 700, {600, 7, 60, 0, 0, 0, 0, 3}},
@@ -87,6 +90,54 @@ const char* TECHWHAT[6] = {"+6% economy, +5% factory speed", "+7% infantry stren
                            "+8% armour and artillery",       "+10% air power",
                            "+10% supply reach and speed",    "+4% all attacks, fewer aircraft lost"};
 
+/* ---------- what exists in which year ---------- */
+int year() {
+  static int kt = -1, ky = 0, k0 = 0;
+  if (kt == G.day() && k0 == G.y0 * 400 + G.m0 * 31 + G.d0) return ky;
+  kt = G.day();
+  k0 = G.y0 * 400 + G.m0 * 31 + G.d0;
+  int a = dayNo(G.y0, G.m0, G.d0) + kt, y = G.y0;
+  while (dayNo(y + 1, 1, 1) <= a) y++;
+  return ky = y;
+}
+bool eqOK(int e) {
+  static const int from[EQN] = {0, 0, 0, 1914, 1917, 0, 1928, 2006, 1910, 1915, 1980, 0, 1941, 2014, 1944};
+  return year() >= from[e];
+}
+bool bnOK(int b) {
+  static const int from[BNN] = {0, 1928, 1938, 1917, 0, 1928, 0, 0, 1916, 0};
+  return year() >= from[b];
+}
+bool sqOK(int k) { return year() >= (k == 2 ? 1960 : k ? 1915 : 0); }
+const char* eqName(int e) {
+  int y = year();
+  if (e == TRUCK && y < 1928) return "Horses and wagons";
+  if (e == AFV && y < 1950) return "Armoured cars";
+  if (e == BOMB && y < 1972) return "Bombs";
+  if (e == BALLISTIC && y < 1950) return "Long range rockets";
+  if (e == JET && y < 1946) return "Aircraft";
+  return EQ[e].name;
+}
+const char* bnName(int b) {
+  int y = year();
+  if (b == RECON && y < 1930) return "Cavalry";
+  if (b == SOF) return y < 1939 ? "Assault troops" : y < 1955 ? "Commandos" : BN[b].name;
+  if (b == ARMOR && y < 1930) return "Early tanks";
+  return BN[b].name;
+}
+const char* sqName(int k) {
+  int y = year();
+  if (k == 0 && y < 1916) return "Scouts";
+  if (k == 1 && y < 1948) return y < 1930 ? "Ground attack" : "Dive bombers";
+  return SQK[k];
+}
+float sqRange(int k) {
+  int y = year();
+  if (y < 1920) return k == 3 ? 380.f : 200.f;
+  if (y < 1946) return k == 0 ? 750.f : k == 1 ? 650.f : 2200.f;
+  return SQRANGE[k];
+}
+
 float World::kmPer(float y) const {
   const float R = 3600 / 2 / 3.14159265f;
   return std::cos(2.5f * (std::atan(std::exp(-y / R / 1.25f)) - 3.14159265f / 4)) * 11.12f;
@@ -143,6 +194,7 @@ bool loadWorld(const string& dir, string& err) {
   auto str = [&] {
     string s(u16(), 0);
     if (s.size()) rd(&s[0], s.size());
+    for (size_t k; (k = s.find("  ")) != string::npos;) s.erase(k, 1);
     return s;
   };
   char mg[4];

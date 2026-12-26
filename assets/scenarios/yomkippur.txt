@@ -1,0 +1,40 @@
+title "Yom Kippur War"
+date 1973-10-06
+about "On the holiest day of the Jewish year, Egypt is crossing the Suez Canal under a wall of artillery while Syrian tanks pour onto the Golan. Israel's reserves are still at home, and the thin line at the front has to hold until they arrive."
+play ISR EGY SYR IRQ JOR
+view 34.2 31 25
+scale gdp=4.5 othergdp=.52 otherpeople=.56 total=1.2 otherarmy=.6
+include coldwar.inc
+include cold67.inc
+own GBR GBR BRN ZWE SLB BLZ
+own BHR BHR
+own ARE ARE
+own QAT QAT
+own FJI FJI
+own BHS BHS
+own BGD BGD
+nation ISR - "cap=Tel Aviv" army=18 air=20 navy=1 q=2.2 gdp=31 people=3.3
+nation EGY - army=44 air=18 navy=3 q=.84 gdp=52 people=35 gov=junta
+nation SYR - army=26 air=10 q=.80 gdp=21 people=6.9 gov=nationalist
+nation IRQ - army=20 air=10 q=.82 gdp=39 people=10.4 gov=nationalist
+nation JOR - army=11 air=2 q=1.0 gdp=5 people=1.8 gov=monarchy
+nation LBN - army=4 people=2.8 gdp=9
+nation SAU - army=8 air=3 gov=monarchy
+nation IRN - army=26 air=12 gov=monarchy
+own ISR ISR PSX
+poly ISR EGY 32.33 31.5 32.33 30.6 32.56 29.95 33.2 28.6 34.2 27.5 35 28 35 29.6 34.3 31.5
+poly ISR SYR 35.6 32.65 35.85 32.7 35.9 33.0 35.88 33.35 35.6 33.35
+bloc "Arab League" EGY SYR IRQ JOR LBN SAU KWT DZA MAR
+war "Yom Kippur War" EGY SYR / ISR
+mass EGY 32.1 30.4 .55 78
+mass SYR 36.2 33 .4 85
+mass ISR 32.9 30.4 .8 28
+mass ISR 35.6 32.95 .3 26
+mass ISR 34.9 32 .5 46
+mass IRQ 43 33.4 2 60
+on 1973-10-08 land ISR 9 34.8 31.4
+on 1973-10-09 land ISR 7 35.5 32.9
+on 1973-10-10 join IRQ with SYR against ISR
+on 1973-10-12 land IRQ 6 36.3 33.4
+on 1973-10-13 join JOR with SYR against ISR
+on 1973-10-26 truce ISR EGY

@@ -80,6 +80,22 @@ void supplyNet(int n) {
     if (G.ts[t].hold == n && G.ts[t].b[B_DEPOT] && c1[t] < 1e8f) B.push_back({25 + c1[t] * .1f, t});
   for (auto& a : A) B.push_back({40, a.second});
   flood(n, B, c2, f2, e2, sea, 1500);
+  // troops clearing an enemy town are fed along the road they came in on
+  for (auto& u : G.units) {
+    int t = u.a;
+    if (u.nat != n || u.dead || u.e >= 0 || t >= W.NT || friendly(n, hold(t)) || c2[t] < 1e8f) continue;
+    for (auto& a : W.adj[t]) {
+      auto& e = W.edge[a.e];
+      if (e.sea || c2[a.to] > 1e8f) continue;
+      bool ok = true;
+      for (float q : {.3f, .6f}) {
+        int c = W.cell(along(e, false, e.a == t ? 1 - q : q));  // measured from the friendly end
+        if (c >= 0 && G.own[c] != SEA && !friendly(n, G.own[c])) ok = false;
+      }
+      float k = c2[a.to] + e.km * 1.3f;
+      if (ok && k < c2[t]) c2[t] = k, f2[t] = a.to, e2[t] = a.e;
+    }
+  }
   std::map<std::pair<int, int>, int> use;
   bool show = n == G.player;
   auto trace = [&](int p, vector<int>& f, vector<int>& fe, vector<int>* path) {
@@ -243,7 +259,7 @@ void logistics() {
         }
         float ok = 1;
         for (int i = 0; i < EQN; i++)
-          if (need[i] > 0 && i != DRONE) ok = std::min(ok, N.stock[i] / (need[i] * h + .001f));
+          if (need[i] > 0 && i != DRONE && eqOK(i)) ok = std::min(ok, N.stock[i] / (need[i] * h + .001f));
         if (G.freeAll && pl) ok = 1;
         ok = clampv(ok, .12f, 1.f);
         h *= ok;
@@ -295,7 +311,7 @@ void airWar() {
         (N.oil < 1 && !(G.freeAll && q.nat == G.player)))
       continue;
     V2 b = W.node[q.base];
-    float R = SQRANGE[q.kind] / W.kmPer(b.y);
+    float R = sqRange(q.kind) / W.kmPer(b.y);
     int tg = -1;
     V2 to{};
     if (q.mission == M_CAS) {
@@ -334,7 +350,9 @@ void airWar() {
     N.oil = std::max(0.f, N.oil - .12f * q.planes / 12);
     G.flights.push_back(f);
   }
+  missiles();
   for (auto& f : G.flights) {
+    if (f.kind >= 10) continue;
     float v = f.kind == 2 ? 230 : 900;
     float km = std::max(20.f, len(f.to - f.from) * W.kmPer(f.from.y));
     f.t += v * dt / km;
@@ -371,7 +389,7 @@ void airWar() {
       float caps = 0;
       for (auto& s : G.squads)
         if (s.mission == M_PATROL && atWar(f.nat, s.nat) && s.base >= 0 && s.ready > .5f &&
-            len(W.node[s.base] - f.to) < SQRANGE[s.kind] * .6f / W.kmPer(f.to.y))
+            len(W.node[s.base] - f.to) < sqRange(s.kind) * .6f / W.kmPer(f.to.y))
           caps += s.planes / 12;
       float loss = std::min(q->planes, (flak * .55f + caps * .9f) / (1 + .1f * N.tech[5]) *
                                            (f.kind == 2   ? 1.3f
@@ -387,10 +405,10 @@ void airWar() {
         auto& s = G.ts[t];
         s.hit = std::min(3.f, s.hit + pw);
         s.unrest = std::min(1.f, s.unrest + .02f);
-        int k = f.target % BUILDN;
+        int k = f.aim >= 0 && f.aim < BUILDN ? f.aim : f.target % BUILDN;
         for (int j = 0; j < BUILDN; j++) {
           int i = (k + j) % BUILDN;
-          if (s.b[i] && rnd() < .35f * pw) {
+          if (s.b[i] && rnd() < (i == f.aim ? .6f : .35f) * pw) {
             s.b[i]--;
             if (f.nat == G.player || hold(t) == G.player)
               say(string(BLD[i].name) + " hit in " + W.town[t].name, f.nat == G.player ? 1 : 2, f.to, {f.nat, hold(t)});
@@ -399,8 +417,8 @@ void airWar() {
         }
       }
       for (auto& u : G.units)
-        if (!u.dead && atWar(f.nat, u.nat) && len(u.p - f.to) < (f.mission == M_CAS ? 1.1f : .7f)) {
-          float k = f.mission == M_CAS ? 1 : .5f;
+        if (!u.dead && atWar(f.nat, u.nat) && len(u.p - f.to) < (f.mission == M_CAS || f.manual ? 1.1f : .7f)) {
+          float k = f.mission == M_CAS || f.aim == 100 ? 1.2f : f.manual ? .8f : .5f;
           u.org = std::max(0.f, u.org - .10f * pw * k * (u.dug ? .6f : 1));
           float m = unitMen(u);
           u.hp -= .022f * pw * k * (u.dug ? .6f : 1);
@@ -413,7 +431,10 @@ void airWar() {
             c2.dead = true;
             if (c2.nat == G.player) say("A supply convoy was bombed", 2, c2.p, {c2.nat});
           }
-      G.booms.push_back({f.to, 1.6f, 0});
+      if (f.manual && f.nat == G.player)
+        say(q->name + " hit " + (t >= 0 ? W.town[t].name : string("the coast")), 1, f.to, {f.nat, foe});
+      for (int i = 0; i < (f.manual ? 4 : 1); i++)
+        G.booms.push_back({f.to + V2{(rnd() - .5f) * .5f, (rnd() - .5f) * .5f} * (f.manual ? 1.f : 0.f), 1.6f, 0});
     } else {
       f.p = f.to + (f.from - f.to) * std::min(1.f, f.t);
       if (f.t >= 1) f.dead = true;
@@ -485,12 +506,13 @@ string recruit(int n, const Template& t, int town) {
   bool fr = G.freeAll && n == G.player;
   if (!fr) {
     for (int i = 0; i < EQN; i++)
-      if (need[i] > N.stock[i] + .01f)
-        return string("Not enough ") + EQ[i].name + ": need " + std::to_string((int)need[i]) + ", have " +
+      if (eqOK(i) && need[i] > N.stock[i] + .01f)
+        return string("Not enough ") + eqName(i) + ": need " + std::to_string((int)need[i]) + ", have " +
                std::to_string((int)N.stock[i]);
     if (N.men < men / 1000) return "Not enough men";
     if (!pay(n, templateCost(t) * (.4f + .6f * N.wage), 0, men / 1000)) return "Not enough money";
-    for (int i = 0; i < EQN; i++) N.stock[i] -= need[i], N.used[i] += need[i];
+    for (int i = 0; i < EQN; i++)
+      if (eqOK(i)) N.stock[i] -= need[i], N.used[i] += need[i];
   }
   int d = G.instant && n == G.player ? 1 : 12 + int(t.bns.size()) * 3;
   N.train.push_back({t, d, d, town});
@@ -592,13 +614,20 @@ void economy() {
     c.upkeep = (bu[n] + sq[n] * .05f + c.navy * .03f) * c.wage * (.6f + .8f * c.spend[4]) * (inWar(n) ? 1.3f : 1);
     float interest = float(c.debt) * .0002f;
     // factories
-    c.facs = fa[n] +
-             int(c.seq[1] * .0f + std::pow(std::max(.1f, c.start), .6f) * 1.6f * std::min(1.f, base / std::max(.01f, c.start)) +
-                 (c.kind ? 2 : 1));
+    c.facs = fa[n] + int(c.seq[1] * .0f +
+                         std::pow(std::max(.1f, c.start), .6f) * 1.6f * G.total * std::min(1.f, base / std::max(.01f, c.start)) +
+                         (c.kind ? 2 : 1));
     int used = 0;
     c.steelUse = 0;
     float mk = 0;
     for (int i = 0; i < EQN; i++) c.made[i] = c.made[i] * .9f, c.used[i] *= .9f;
+    int over = -c.facs;
+    for (auto& l : c.lines) over += l.fac;
+    for (; over > 0; over--) {  // lost factories come off the biggest line, so small ones like missiles keep going
+      auto big = std::max_element(c.lines.begin(), c.lines.end(), [](const Line& a, const Line& b) { return a.fac < b.fac; });
+      if (big == c.lines.end() || big->fac < 1) break;
+      big->fac--;
+    }
     for (auto& l : c.lines) {
       l.fac = std::max(0, std::min(l.fac, c.facs - used));
       used += l.fac;
@@ -644,7 +673,7 @@ void economy() {
       c.debt -= p;
       c.money -= p;
     }
-    c.menDay = me[n] * (1 + .8f * c.draft) *
+    c.menDay = me[n] * G.total * (1 + .8f * c.draft) *
                    (c.pol[5] == 2 ? 1.3f
                     : c.pol[5]    ? 1.1f
                                   : 1) *
@@ -652,7 +681,7 @@ void economy() {
                (c.kind ? .06f : 0);
     c.men = std::min(c.men + c.menDay, std::max(150.f, c.menDay * 900));
     c.oilDay = oi[n];
-    c.oilUse = bc[n] * .0045f * (inWar(n) ? 2 : 1) + sq[n] * .012f + c.navy * .012f;
+    c.oilUse = (year() < 1930 ? .15f : 1.f) * bc[n] * .0045f * (inWar(n) ? 2 : 1) + sq[n] * .012f + c.navy * .012f;
     c.oil = clampv(c.oil + c.oilDay - c.oilUse, 0.f, 400 + c.oilDay * 250);
     c.steelDay = st[n];
     c.steel = clampv(c.steel + st[n], 0.f, 400 + st[n] * 250);
@@ -677,6 +706,12 @@ void economy() {
     w[JET] += 1;
     w[BOMB] += 12;
   }
+  for (int n = 0; n < N; n++)
+    if (G.nat[n].alive)
+      for (int e : {ROCKET, OWDRONE, MISSILE, BALLISTIC}) G.nat[n].want[e] = strikeWant(n, e, bc[n]);
+  for (auto& c : G.nat)
+    for (int i = 0; i < EQN; i++)
+      if (!eqOK(i)) c.want[i] = c.stock[i] = 0;
   for (int n = 0; n < N; n++) {
     auto& c = G.nat[n];
     if (!c.alive) continue;

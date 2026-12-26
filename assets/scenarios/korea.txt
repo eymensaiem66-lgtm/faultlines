@@ -1,0 +1,49 @@
+title "Korean War"
+date 1950-06-25
+about "North Korean tanks have crossed the 38th parallel and Seoul is a day's drive away. The South has almost nothing that can stop a tank. American troops are across the water in Japan, and China is watching the Yalu."
+play KOR PRK USA CHN RUS GBR JPN
+view 127.6 37.8 15
+scale gdp=7 othergdp=.36 otherpeople=.4 total=2.4 otherarmy=.6
+include coldwar.inc
+include africa50.inc
+nation RUS - army=130 air=56 navy=10 q=.96 gdp=510 people=180
+nation USA - army=40 air=60 navy=76 q=1.08 gdp=1456 people=152
+nation GBR - army=26 air=20 navy=30 gdp=348 people=120 gov=monarchy
+nation FRA - army=26 air=8 navy=9 gdp=220 people=110
+nation KOR - army=14 q=.76 gdp=17 people=20 cap=Seoul
+nation PRK - army=30 air=4 q=1.2 gdp=8 people=9.7 cap=Pyongyang gov=socialist
+nation CHN "People's Republic of China" army=120 air=8 q=.78 gdp=245 people=546 gov=socialist
+nation TWN - army=22 air=4 navy=3 gdp=7 people=7.5
+nation JPN - army=4 gdp=161 people=83
+nation TUR - army=24 air=5
+nation IND - army=24 people=360 gdp=222
+nation MNG - army=3 gov=socialist
+poly PRK KOR 126.9 38.0 130 38.0 130 39 126.9 39
+poly KOR PRK 124.5 37.3 127.2 37.3 127.2 38.0 124.5 38.0
+lord RUS MNG
+bloc "NATO" USA GBR FRA CAN ITA NLD BEL LUX DNK NOR PRT ISL
+bloc "Communist bloc" RUS CHN PRK MNG POL CZE HUN ROU BGR ALB GDR
+ally USA JPN
+ally USA KOR
+war "Korean War" PRK / KOR
+hate CHN TWN -85
+hate CHN USA -45
+hate RUS USA -45
+mass PRK 126.9 38.3 .9 85
+mass KOR 127.2 37.6 .8 55
+mass USA -95 38 14 60
+mass CHN 118 30 8 60
+on 1950-07-01 join USA with KOR against PRK
+on 1950-07-02 land USA 8 129 35.2
+on 1950-07-20 land USA 8 128.8 35.3
+on 1950-08-29 join GBR with KOR against PRK
+on 1950-08-29 land GBR 2 129 35.2
+on 1950-09-15 land USA 9 126.8 37.4
+on 1950-10-17 join TUR with KOR against PRK
+on 1950-10-18 land TUR 1 129 35.2
+on 1950-10-19 join CHN with PRK against KOR
+on 1950-10-25 land CHN 15 126 40.9
+on 1950-11-25 land CHN 9 127 40.9
+on 1950-12-20 join FRA with KOR against PRK
+on 1953-07-27 truce PRK KOR
+town "Ho Chi Minh City" Saigon

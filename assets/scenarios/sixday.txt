@@ -1,0 +1,30 @@
+title "Six-Day War"
+date 1967-06-05
+about "Egypt has moved its army into Sinai, closed the Straits of Tiran and signed up Jordan and Syria. Israel has called up its reserves and can't keep them out of work for long. Its jets have just wrecked most of Egypt's air force on the ground."
+play ISR EGY SYR JOR IRQ
+view 34.6 31 28
+scale gdp=5 othergdp=.48 otherpeople=.52 total=1 otherarmy=.6
+include coldwar.inc
+include cold67.inc
+nation ISR - "cap=Tel Aviv" army=30 air=20 navy=1 q=2.5 gdp=16 people=2.7
+nation EGY "United Arab Republic" army=34 air=5 navy=3 q=.68 gdp=42 people=31 gov=nationalist
+nation SYR - army=14 air=2 q=.70 gdp=13 people=5.6 gov=nationalist
+nation JOR - army=10 air=1 q=.85 gdp=5 people=2.0 gov=monarchy
+nation IRQ - army=16 air=6 q=.7 gdp=24 people=8.5 gov=junta
+nation LBN - army=4 people=2.2 gdp=6
+nation SAU - army=6 air=2 gov=monarchy
+nation IRN - army=16 air=6 gov=monarchy
+own JOR JOR
+poly JOR PSX 34.85 31.33 34.85 32.6 35.7 32.6 35.7 31.33
+poly EGY PSX 34.0 31.1 34.4 31.75 34.72 31.65 34.5 31.25 34.35 31.05
+poly SYR ISR 35.63 32.68 35.66 33.35 36 33.4 36 32.68
+bloc "Arab League" EGY SYR JOR IRQ LBN SAU KWT DZA
+war "Six-Day War" ISR / EGY SYR JOR IRQ
+mass EGY 33.7 30.7 1.0 72
+mass SYR 36 33 .4 75
+mass JOR 35.4 32 .4 80
+mass IRQ 42 33.3 2 50
+mass ISR 34.6 31.2 .45 58
+mass ISR 35 32 .3 22
+mass ISR 35.5 33 .3 16
+on 1967-06-11 truce ISR EGY

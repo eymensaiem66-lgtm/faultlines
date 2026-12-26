@@ -1,0 +1,16 @@
+own GBR GBR BRN ARE QAT BHR ZWE SWZ MUS FJI SLB BHS BLZ
+poly GBR CHN 113.8 22.55 114.5 22.55 114.5 22.1 113.8 22.1
+own PRT PRT AGO MOZ GNB CPV STP TLS
+own ESP ESP SAH GNQ
+own FRA FRA DJI COM
+own ZAF ZAF NAM
+own AUS AUS PNG
+own PAK PAK BGD
+own ETH ETH ERI
+own NLD NLD SUR
+nation RUS - army=145 air=80 navy=30 q=1.02 gdp=1100 people=236
+nation USA - army=60 air=80 navy=76 q=1.12 gdp=3480 people=198
+nation GBR - army=16 air=20 navy=24
+bloc "NATO" USA GBR FRA CAN ITA NLD BEL LUX DNK NOR PRT ISL DEU GRC TUR
+bloc "Warsaw Pact" RUS POL CZE HUN ROU BGR GDR
+hate RUS USA -45

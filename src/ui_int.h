@@ -21,6 +21,7 @@ extern float flagH;
 extern const ImVec4 cGood, cBad, cGold, cDim, cBlue;
 void drawMap(float dt);
 void drawFlag(ImDrawList* d, ImVec2 p, float w, int n);
+void drawFlag(ImDrawList* d, ImVec2 p, float w, const Nation& N);
 void drawFlag(ImDrawList* d, ImVec2 p, float w, float h, const Flag& f);
 void natoIcon(ImDrawList* d, ImVec2 a, ImVec2 b, int k, ImU32 c, float t);
 ImU32 sideCol(int n, float a);

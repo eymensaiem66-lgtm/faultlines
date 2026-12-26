@@ -1,0 +1,34 @@
+title "Iran-Iraq War"
+date 1980-09-22
+about "Iraq has torn up the border treaty and sent its tanks across the Shatt al-Arab. Iran's army has been gutted by revolution, but it has three times the people and volunteers by the hundred thousand."
+play IRQ IRN
+view 47.8 32 13
+scale gdp=3 othergdp=.6 otherpeople=.64 total=2.4 otherarmy=.7
+include coldwar.inc
+own ZAF ZAF NAM
+own ETH ETH ERI
+own ISR ISR PSX
+nation RUS - army=145 air=90 navy=36 q=1.05 gdp=1700 people=265
+nation USA - army=50 air=90 navy=80 q=1.15 gdp=4230 people=227
+nation IRQ - army=46 air=18 navy=1 q=.92 gdp=84 people=13.2 gov=nationalist
+nation IRN - army=34 air=16 navy=3 q=.82 gdp=156 people=39 gov=religious
+nation KWT - army=2 people=1.4 gov=monarchy
+nation SAU - army=8 air=6 gov=monarchy
+nation SYR - army=20 air=12 gov=nationalist
+nation TUR - army=36 air=14
+nation YEM - army=5
+nation AFG - army=8 gov=socialist
+bloc "NATO" USA GBR FRA CAN ITA NLD BEL LUX DNK NOR PRT ISL DEU GRC TUR
+bloc "Warsaw Pact" RUS POL CZE HUN ROU BGR GDR
+war "Iran-Iraq War" IRQ / IRN
+hate RUS USA -45
+hate USA IRN -60
+hate SYR IRQ -45
+mass IRQ 47.6 31.2 1.3 55
+mass IRQ 45.8 33.4 1.2 28
+mass IRN 48.4 31.4 1.2 32
+mass IRN 46.4 34 1.4 26
+on 1980-12-01 land IRN 8 48.6 31.6
+on 1981-09-01 land IRN 10 48.5 31.2
+on 1982-03-01 land IRN 12 48.3 32
+on 1988-08-20 truce IRQ IRN
