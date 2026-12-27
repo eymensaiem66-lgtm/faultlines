@@ -78,12 +78,15 @@ void press(int kind, int a, int b, int town, float n) {
   static int last = -99, lastBig = -99;
   static uint32_t sd = 0;
   if (sd != G.seed || last > G.day()) sd = G.seed, last = lastBig = -99;
+  if (kind == P_NUKE || (kind == P_FORM && n > .5f)) big = 9999;
   if (!mine && (big < 900 || kind == P_STRIKE || kind == P_CALM)) return;
   static int lastHit = -99;
   if (lastHit > G.day()) lastHit = -99;
   if (kind == P_STRIKE && G.day() - lastHit < 14) return;
   if (G.day() - last < (a == P || b == P ? 4 : 9)) {  // only something huge pushes in this soon
-    if (!((a == P || b == P) && (kind == P_CAPITAL || kind == P_WAR || kind == P_FALL))) return;
+    if (!((a == P || b == P) && (kind == P_CAPITAL || kind == P_WAR || kind == P_FALL || kind == P_FORM || kind == P_BUST)) &&
+        !(kind == P_NUKE && G.day() - last > 1) && !(kind == P_NUKE && (a == P || b == P)))
+      return;
   }
   last = G.day();
   if (kind == P_STRIKE) lastHit = last;
@@ -205,6 +208,58 @@ void press(int kind, int a, int b, int town, float n) {
       s = "Generals promise elections, but not a date";
       t = "State television went to music at midnight. By morning a general was reading a statement and soldiers stood on every "
           "bridge in {T}.\nThe whereabouts of the old government of {A} are not known.";
+      break;
+    case P_FORM:
+      h = we ? pick({"WE ARE {A}", "A NATION IS BORN", "{A}"}) : pick({"{A} IS BORN", "A NEW NAME ON THE MAP", "{A} PROCLAIMED"});
+      s = "New flag raised over {T} as {RA} {LA} signs the proclamation";
+      t =
+          pick({"Church bells and car horns competed for an hour in {T}. By evening the old flags were gone from every public "
+                "building and "
+                "tailors were selling the new one from the pavement.\nNeighbouring governments asked for maps. They would like "
+                "to know "
+                "exactly where {A} thinks it ends.",
+                "The crowd had been waiting since dawn. When {LA} read out the name, nobody could hear the rest.\nSchools close "
+                "for a week. "
+                "Printers have been told to start again on every map, stamp and banknote."});
+      break;
+    case P_NUKE:
+      if (n > 3.5f) {
+        h = pick({"{A} HAS THE BOMB", "THE GROUND SHOOK", "A NEW NUCLEAR POWER"});
+        s = "Test felt hundreds of kilometres away";
+        t = "Seismographs caught it first. An hour later {RA} {LA} confirmed that {A} had tested a nuclear weapon and called it "
+            "a guarantee of "
+            "peace.\nEmergency meetings are under way in a dozen capitals. Shops in neighbouring countries have sold out of "
+            "tinned food.";
+      } else if (n > 2.5f) {
+        h = pick({"SECRET BOMB PROGRAMME FOUND", "WHAT WAS UNDER THE MOUNTAIN", "INSPECTORS EXPOSE {A}"});
+        s = "Hidden plant was years into its work";
+        t = "The factory was listed as a maker of refrigerators. Inspectors found long halls of centrifuges, still warm.\n{RA} "
+            "{LA} of {A} says the "
+            "site is for medicine. Sanctions are already being drafted.";
+      } else {
+        h = n > 1.5f ? pick({"THEY FIRED BACK", "{A} RETALIATES"}) : pick({"NUCLEAR WAR", "{C} IS GONE", "THE BOMB"});
+        s = n > 1.5f ? "Missiles from {A} answer the attack within the hour" : "{A} launches nuclear weapons at {B}";
+        t = "This edition was printed by hand. Power is out across the city and we do not know who will read it.\nIf you are "
+            "indoors, stay there. "
+            "Fill every container with water. Do not go to look for the light.";
+      }
+      break;
+    case P_BUST:
+      if (n > 1.5f) {
+        h = pick({"{A} STOPS PAYING", "BANKRUPT", "DEFAULT"});
+        s = "Lenders lose more than half of what they are owed";
+        t = "The finance ministry of {A} released two sentences after markets closed. The debt will not be paid, and there will "
+            "be no "
+            "questions.\nBanks in {T} put limits on withdrawals before the queue reached the corner. Economists expect the "
+            "country to be "
+            "locked out of borrowing for two years.";
+      } else {
+        h = pick({"BANKS SHUT THEIR DOORS", "RUN ON THE BANKS", "WHERE IS OUR MONEY"});
+        s = "Queues in {T} as {A} runs out of cash";
+        t = "It started with a rumour about one bank and a photograph of a locked door. By noon there were queues at all of "
+            "them.\n{RA} {LA} says "
+            "savings are safe. Nobody in the queue had heard the speech.";
+      }
       break;
   }
   p.head = fill(h, m);

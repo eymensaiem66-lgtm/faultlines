@@ -7,7 +7,9 @@ static const StrikeDef DEF[STRIKES] = {
      "Short reach, fired by the brigade nearest the target. Best against troops."},
     {"Attack drones", OWDRONE, 1500, 330, .45f, .35f, .34f, "Cheap and slow. Send a lot at once and some get through."},
     {"Cruise missiles", MISSILE, 1900, 1500, 1.1f, .6f, .19f, "Low and accurate. Good for picking off one building."},
-    {"Ballistic missiles", BALLISTIC, 1300, 5200, 1.7f, .9f, .15f, "Very hard to stop, very expensive."}};
+    {"Ballistic missiles", BALLISTIC, 1300, 5200, 1.7f, .9f, .15f, "Very hard to stop, very expensive."},
+    {"Nuclear missile", NUKE, 20000, 5200, 6, 4, .05f,
+     "One warhead on the spot you click. For more than one, open the war room."}};
 struct Salvo {
   int left = 0, all = 0, shot = 0, nat = -1, foe = -1, w = 0;
   float men = 0;
@@ -25,6 +27,7 @@ const char* strikeName(int w) {
 float strikeRange(int w) {
   if (w == 4) return year() < 1950 ? 330.f : year() < 1975 ? 650.f : DEF[w].range;
   if (w == 1 && year() < 1980) return 60;
+  if (w == 5) return G.player >= 0 ? nukeRange(G.player) : 20000;
   return DEF[w].range;
 }
 static float kmBetween(V2 a, V2 b) { return len(a - b) * W.kmPer((a.y + b.y) / 2); }
@@ -124,6 +127,12 @@ string strike(int n, int w, int count, V2 p, int aim) {
     N.stock[e] -= count;
     N.used[e] += count;
   }
+  if (w == 5) {
+    if (N.nuke < 1 && !fr) return "You have no nuclear weapons";
+    count = std::min(count, 5);
+    if (!atWar(n, foe)) return "Declare war first, or use the war room";
+    nukeUsed(n, foe);
+  }
   int id = G.uid++;
   auto& s = salvos[id];
   s.left = s.all = count;
@@ -150,6 +159,10 @@ string strike(int n, int w, int count, V2 p, int aim) {
   return "";
 }
 static void land(Flight& f) {
+  if (f.kind == 15) {
+    nukeLand(f);
+    return;
+  }
   int w = f.kind - 10;
   auto& D = DEF[w];
   auto& N = G.nat[f.nat];

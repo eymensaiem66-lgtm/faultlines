@@ -123,6 +123,116 @@ static void small(V2 p, float k) {
   snd::play(snd::ARTY, p, .6f * k);
 }
 
+/* ---------- the bomb ---------- */
+struct Mush {
+  V2 p;
+  float t, k;
+};
+static vector<Mush> mush;
+static float white = 0;
+static void mushroom(V2 p) {
+  for (auto& m : mush)
+    if (m.t < .15f && len(m.p - p) < .5f) return;
+  if (mush.size() > 170) mush.erase(mush.begin());
+  mush.push_back({p, 0, rr(.85f, 1.2f)});
+  if (vis(p, 3)) {
+    static float lastW = -99;  // one flash for the first, not a strobe
+    if (std::fabs(clockT - lastW) > 14) white = std::max(white, ui::cam.z > 6 ? .62f : .2f);
+    lastW = clockT;
+    shake = std::min(1.6f, shake + (ui::cam.z > 6 ? 1.2f : .3f));
+  }
+  static float last = -9;
+  if (std::fabs(clockT - last) > .35f) last = clockT, snd::play(snd::NUKEBOOM, p, 1.5f);
+}
+static float nz() { return clampv(std::pow(ui::cam.z / 12.f, .62f), .20f, 2.6f) * ui::S; }
+static bool coming(V2 p);
+static void scarsDraw() {  // scorched ground, and a sick glow while it's still hot
+  int day = G.day();
+  float z = ui::cam.z;
+  for (auto& s : G.scars) {
+    if (!vis(s.p, 3) || (day - s.day < 12 && coming(s.p))) continue;
+    float a = 1 - (day - s.day) / 3650.f, hot = std::max(0.f, 1 - (day - s.day) / 400.f),
+          r = std::max(5 * ui::S, 1.15f * z * s.k);
+    V2 q = view::project(s.p);
+    sprite(tPuff, q, r * 1.5f, rgba(.05f, .045f, .04f, .80f * a), s.k * 9);
+    sprite(tPuff, q, r * .9f, rgba(.02f, .02f, .02f, .75f * a), s.k * 5);
+    if (hot > 0) sprite(tGlow, q, r * 2.1f, rgba(.62f, .72f, .16f, .20f * hot));
+  }
+}
+static void mushDraw(float dt) {
+  for (auto& m : mush) m.t += dt;
+  mush.erase(std::remove_if(mush.begin(), mush.end(), [](const Mush& m) { return m.t > 13; }), mush.end());
+  float z = nz();
+  auto up = [&](V2 p, float h) {
+    V2 s = view::project(p);
+    s.y -= h * z;
+    return s;
+  };
+  for (auto& m : mush) {
+    if (!vis(m.p, 12)) continue;
+    float t = m.t, k = m.k, fade = clampv((13 - t) / 5, 0.f, 1.f), rise = 1 - std::exp(-t * .75f), H = 118 * k * rise,
+          hot = std::exp(-t * .62f);
+    if (t < .12f) continue;
+    // ground dust running outwards
+    for (int i = 0; i < 18; i++) {
+      float a = i * .349f + m.k * 7, q = (1 - std::exp(-t * 1.5f)) * 92 * k * (.85f + .15f * std::sin(i * 5.3f));
+      V2 c = view::project(m.p) + V2{std::cos(a) * q * z, std::sin(a) * q * z * .55f};
+      sprite(tPuff, c, (16 + t * 5) * k * z, rgba(.45f, .39f, .32f, .30f * fade * std::exp(-t * .16f)), a + t * .1f);
+    }
+    // the stem
+    for (int i = 0; i < 12; i++) {
+      float u = i / 11.f, w = (15 - 7 * std::sin(u * 3.14f)) * k;
+      V2 c = up(m.p, H * u) + V2{std::sin(t * .6f + i * 1.7f) * 2.4f * z, 0};
+      float g = .30f + .10f * u;
+      sprite(tPuff, c, w * 1.25f * z, rgba(g + hot * .65f, g * .92f + hot * .30f, g * .85f, .72f * fade), i * 1.3f + t * .25f);
+    }
+    // the cap rolls outwards and over
+    float R = (20 + 34 * (1 - std::exp(-t * .55f))) * k;
+    for (int ring = 0; ring < 3; ring++)
+      for (int i = 0; i < 15; i++) {
+        float a = i * .4189f + ring * .21f + t * .05f, rr_ = R * (ring == 0 ? 1.f : ring == 1 ? .68f : .30f), roll = t * .9f + i;
+        V2 c = up(m.p, H +
+                           (ring == 0   ? 0
+                            : ring == 1 ? 9
+                                        : 15) *
+                               k +
+                           std::sin(roll) * 3 * k) +
+               V2{std::cos(a) * rr_ * z, std::sin(a) * rr_ * z * .42f};
+        float g = (ring == 0   ? .34f
+                   : ring == 1 ? .46f
+                               : .58f) +
+                  .08f * std::sin(a - 2.3f),
+              under = std::max(0.f, std::sin(a)) * hot;
+        sprite(tPuff, c, (15 + 5 * std::sin(i * 3.1f)) * k * z * (1 + t * .03f),
+               rgba(g + under * .9f + hot * .35f, g * .95f + under * .4f + hot * .12f, g * .9f, .74f * fade), a + t * .2f);
+      }
+  }
+  view::blendAdd(dl, true);
+  for (auto& m : mush) {
+    if (!vis(m.p, 30)) continue;
+    float t = m.t, k = m.k;
+    V2 q = view::project(m.p);
+    if (t < 2.2f) {
+      float f = std::exp(-t * 2.4f);
+      sprite(tGlow, q, (90 + 210 * std::min(1.f, t * 5)) * k * z, rgba(1, .72f, .38f, .85f * f));
+      sprite(tGlow, q, (40 + 70 * std::min(1.f, t * 4)) * k * z, rgba(1, .97f, .9f, std::min(1.f, 1.5f * f)));
+    }
+    for (int i = 0; i < 2; i++) {
+      float u = (t - i * .28f) / 2.4f;
+      if (u > 0 && u < 1)
+        sprite(tRing, q, (20 + 330 * std::pow(u, .62f)) * k * z, rgba(1, .93f, .82f, (1 - u) * (1 - u) * (i ? .35f : .7f)));
+    }
+    float hot = std::exp(-t * .55f);
+    if (hot > .03f) sprite(tGlow, up(m.p, 118 * k * (1 - std::exp(-t * .75f))), 62 * k * z, rgba(1, .45f, .15f, .55f * hot));
+  }
+  view::blendAdd(dl, false);
+  if (white > .01f) {
+    auto d = ImGui::GetIO().DisplaySize;
+    dl->AddRectFilled({0, 0}, d, rgba(1, .97f, .9f, white * .8f));
+    white *= std::exp(-dt * 2.6f);
+  }
+}
+
 /* ---------- missiles ---------- */
 struct Trail {
   V2 w;
@@ -133,12 +243,17 @@ struct Shot {
   float h = 0, u = 0, dur = 2, side = 0, age = 0;
   int w = 1, nat = 0, end = 0;  // end: 0 not known yet, 1 hits, 2 shot down
   float boomK = 1;
-  bool started = false, chased = false;
+  bool started = false, chased = false, big = false;
   float delay = 0;
   vector<Trail> tr;
   float drop = 0;
 };
 static std::unordered_map<int, Shot> shots;
+static bool coming(V2 p) {  // still in the air on screen
+  for (auto& [i, s] : shots)
+    if (s.big && len(s.b - p) < 1.2f) return true;
+  return false;
+}
 struct Hunter {  // a defence missile going up to meet one
   V2 a;
   int id;
@@ -204,7 +319,8 @@ static void shotsStep(float dt) {
     Shot s;
     s.a = f.from;
     s.b = f.to;
-    s.w = f.kind - 10;
+    s.big = f.kind == 15;
+    s.w = std::min(4, f.kind - 10);
     s.nat = f.nat;
     s.side = std::fmod(f.id * .6180339f, 1.f) * 2 - 1;
     {  // launchers stand apart and don't all fire at once
@@ -214,7 +330,7 @@ static void shotsStep(float dt) {
       s.b = s.b + dir(f.id * 2.4f, (s.w == 1 ? .30f : .20f) * u1());
       int k = 0;
       for (auto& [i, x] : shots) k += x.nat == f.nat && x.w == s.w && x.age < .05f;
-      s.delay = std::min(26, k) * speedK * (s.w == 1 ? .045f : s.w == 4 ? .17f : .11f);
+      s.delay = std::min(26, k) * speedK * (s.big ? .035f : s.w == 1 ? .045f : s.w == 4 ? .17f : .11f);
     }
     s.dur = speedK * (s.w == 1 ? .75f : s.w == 2 ? 2.1f : s.w == 3 ? 1.35f : 1.25f);
     s.q = s.pq = f.from;
@@ -278,9 +394,10 @@ static void shotsStep(float dt) {
       if (vis(s.q, 6)) {
         if (down)
           explode(s.q, s.h, .62f + (s.w == 4) * .2f, true);
-        else if (s.end)
+        else if (s.end && !s.big)
           explode(s.b, 0, s.boomK * rr(.85f, 1.15f));
       }
+      if (s.big && !down && s.end) mushroom(s.b);
       old.push_back({std::move(s.tr), s.w == 4 ? 5.f : 3.2f});
       it = shots.erase(it);
     } else
@@ -499,6 +616,12 @@ static void craftBody(const Craft& c, int i, bool shadow) {
 static void take(Boom& b) {
   bool see = vis(b.p, 6) && ui::cam.z > 1.6f;
   switch (b.kind) {
+    case 6:
+      if (auto it = shots.find(b.id); b.id && it != shots.end())
+        it->second.end = 1;
+      else
+        mushroom(b.p);
+      break;
     case 2:
     case 0:
       if (auto it = shots.find(b.id); b.id && it != shots.end()) {
@@ -632,7 +755,7 @@ static void burning() {  // towns that have been hit keep smoking
   float w = u1(), z = zs();
   for (int t = 0; t < W.NT && n < 40; t++) {
     float h = G.ts[t].hit;
-    if (h < .22f || !vis(W.node[t], 2)) continue;
+    if (h < .22f || !vis(W.node[t], 2) || (h > 2.5f && coming(W.node[t]))) continue;
     n++;
     int k = h > 1 ? 3 : h > .5f ? 2 : 1;
     for (int j = 0; j < k; j++) {
@@ -651,6 +774,7 @@ void reset() {
   ps.clear(), em.clear(), later.clear(), shots.clear(), hunters.clear(), old.clear(), crafts.clear(), falls.clear(),
       bombs.clear(), pings.clear();
   shake = 0;
+  mush.clear(), white = 0;
 }
 void draw(ImDrawList* d, float real, const std::array<float, 4>& b) {
   if (!tGlow) tGlow = view::spriteTexture(0), tPuff = view::spriteTexture(1), tRing = view::spriteTexture(2);
@@ -673,7 +797,19 @@ void draw(ImDrawList* d, float real, const std::array<float, 4>& b) {
   shotsStep(dt);
   craftsStep(dt);
   particles(dt);
-  if (ui::cam.z < 1.2f) return;
+  scarsDraw();
+  if (ui::cam.z < 1.6f)  // from high up you only see the arcs
+    for (auto& [id, s] : shots)
+      if (s.big && s.delay <= 0 && s.tr.size() > 1) {
+        for (size_t i = 1; i < s.tr.size(); i++)
+          dl->AddLine(iv(at(s.tr[i - 1].w, s.tr[i - 1].h)), iv(at(s.tr[i].w, s.tr[i].h)),
+                      rgba(1, .9f, .75f, .55f * i / s.tr.size()), 1.4f * ui::S);
+        dl->AddCircleFilled(iv(at(s.q, s.h)), 2.2f * ui::S, IM_COL32(255, 240, 210, 255));
+      }
+  if (ui::cam.z < 1.2f) {
+    mushDraw(dt);
+    return;
+  }
   burning();
   // where hostile missiles are heading
   vector<V2> ringed;
@@ -759,6 +895,7 @@ void draw(ImDrawList* d, float real, const std::array<float, 4>& b) {
   for (auto& [id, c] : crafts)
     if (vis(c.q, 6) && ui::cam.z > 1.6f && c.delay <= 0)
       for (int i = 0; i < c.n; i++) craftBody(c, i, false);
+  mushDraw(dt);
   // the little ring that answers a click
   for (auto& p : pings) {
     p.t -= real * 1.4f;

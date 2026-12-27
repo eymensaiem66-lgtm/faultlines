@@ -9,6 +9,8 @@ int main(int c, char** v) {
     return 1;
   }
   loadLayers("assets");
+  loadFormables("assets");
+  loadEconomy("assets");
   auto run = [&](const char* tag, int days, std::function<void(int)> f) {
     auto t0 = std::chrono::steady_clock::now();
     double mx = 0;
@@ -273,6 +275,146 @@ int main(int c, char** v) {
         if (G.log[i].t.find("fired") != string::npos || G.log[i].t.find(" hit ") != string::npos ||
             G.log[i].t.find("shot down") != string::npos)
           printf("    %s\n", G.log[i].t.c_str());
+    }
+  }
+  if (which == 9) {  // can everybody form something, and is anything free on day one
+    newGame(-1, 1);
+    int bad = 0;
+    for (int n = 0; n < (int)G.nat.size(); n++) {
+      if (!G.nat[n].alive) continue;
+      auto l = formsOf(n);
+      if (l.empty()) printf("NOTHING for %s\n", G.nat[n].name.c_str()), bad++;
+      for (auto& f : l)
+        if (formShare(n, f) * 100 >= f.at)
+          printf("free: %s -> %s %.0f%%\n", G.nat[n].name.c_str(), f.name.c_str(), formShare(n, f) * 100);
+    }
+    printf("%zu formables, %d without\n", formables.size(), bad);
+    for (auto& f : formables) {
+      if (f.towns.size() < 2) printf("tiny: %s %zu\n", f.name.c_str(), f.towns.size());
+      if (f.cap.size()) {
+        bool ok = false;
+        for (int t : f.towns) ok |= W.town[t].name == f.cap;
+        if (!ok) printf("no such capital: %s in %s\n", f.cap.c_str(), f.name.c_str());
+      }
+    }
+  }
+  if (which == 10) {  // money
+    newGame(typeIdx(c > 2 ? v[2] : "IRL"), 1);
+    int days = c > 3 ? atoi(v[3]) : 365;
+    auto show = [&] {
+      printf("day %d  world:", G.day());
+      for (int g = 0; g < GOODN; g++) printf(" %s %.2f", GOOD[g].key, G.world[g]);
+      puts("");
+      for (auto* k : {"USA", "CHN", "DEU", "IRL", "SAU", "IND", "NGA", "ARG", "UKR", "RUS", "PRK", "COD"}) {
+        int n = typeIdx(k);
+        auto& e = G.eco[n];
+        auto& N = G.nat[n];
+        float mn = 1;
+        int mg = 0;
+        for (int g = 0; g < GOODN; g++)
+          if (e.met[g] < mn) mn = e.met[g], mg = g;
+        printf(
+            "%s idx %.2f jobless %.1f%% infl %.1f rate %.1f bond %.1f fx %.2f conf %.0f %s debt %.0f%% money %.0f net %.2f of "
+            "%.2f bank %.1f shares %.2f trade %+.0f%% short %s %.2f stab %.0f\n",
+            k, e.idx, e.jobless * 100, N.infl, e.rate, e.bond, N.fx, e.conf, rating(n), debtShare(n) * 100, N.money, N.lastNet,
+            N.income, e.bank, e.shares, e.bal * 100, GOOD[mg].key, mn, N.stab);
+      }
+      std::map<string, int> r;
+      vector<float> x, i;
+      for (int n = 0; n < (int)G.nat.size(); n++)
+        if (G.nat[n].alive && G.nat[n].kind == STATE) r[rating(n)]++, x.push_back(G.eco[n].idx), i.push_back(G.nat[n].infl);
+      std::sort(x.begin(), x.end()), std::sort(i.begin(), i.end());
+      for (auto& q : r) printf(" %s:%d", q.first.c_str(), q.second);
+      printf("  idx %.2f %.2f %.2f  infl %.1f %.1f %.1f\n", x[x.size() / 10], x[x.size() / 2], x[x.size() * 9 / 10],
+             i[i.size() / 10], i[i.size() / 2], i[i.size() * 9 / 10]);
+    };
+    for (int d = 0; d <= days; d++) {
+      while (G.asks.size()) answer(G.asks[0].id, G.asks[0].kind == 3 ? 0 : 1);
+      if (d == 1 || d == 30 || d == days / 2 || d == days) show();
+      for (int k = 0; k < TICKS; k++) step();
+    }
+  }
+  if (which == 12) {  // the levers a player pulls, and whether they do what they say
+    auto go = [&](const char* name, std::function<void(int, Eco&, Nation&)> f, int days = 300) {
+      newGame(typeIdx("IRL"), .2f);
+      G.aiWars = 0;
+      int n = G.player;
+      for (int d = 0; d < days; d++) {
+        while (G.asks.size()) answer(G.asks[0].id, (int)G.asks[0].opts.size() > 2 ? 2 : 1);
+        if (d == 5) f(n, G.eco[n], G.nat[n]);
+        for (int k = 0; k < TICKS; k++) step();
+      }
+      auto& e = G.eco[n];
+      auto& N = G.nat[n];
+      printf(
+          "%-22s idx %.2f jobless %.1f infl %.1f rate %.1f fx %.2f conf %.0f %s net %+.2f bank %.1f shares %.2f workers %.2f biz "
+          "%.2f mid %.2f stab %.0f crude price %.2f food met %.2f power met %.2f cars out %.4f imp %.4f\n",
+          name, e.idx, e.jobless * 100, N.infl, e.rate, N.fx, e.conf, rating(n), N.lastNet, e.bank, e.shares, N.happy[WORKERS],
+          N.happy[BUSINESS], N.happy[MIDDLE], N.stab, G.world[CRUDE], e.met[FOOD], e.met[POWER], e.out[CARS], e.imp[CARS]);
+    };
+    go("nothing", [](int, Eco&, Nation&) {});
+    go("print 20%", [](int n, Eco&, Nation&) { setFreeBank(n, false), puts(printMoney(n, yearOf(n) * .2).c_str()); });
+    go("default", [](int n, Eco&, Nation&) { stopPaying(n); });
+    go("income tax up", [](int, Eco& e, Nation&) {
+      for (float& b : e.band) b += .15f;
+    });
+    go("no sales tax", [](int, Eco& e, Nation&) { e.vat[0] = e.vat[1] = e.vat[2] = 0; });
+    go("rate 15", [](int n, Eco& e, Nation&) { setFreeBank(n, false), e.rateAim = 15; });
+    go("car tariff 100%", [](int, Eco& e, Nation&) { e.tar[CARS] = 1; });
+    go("60 hour week", [](int, Eco& e, Nation&) { e.hours = 60; });
+    go(
+        "build cars x3",
+        [](int n, Eco&, Nation& N) {
+          N.money += 500;
+          for (int i = 0; i < 3; i++) puts(invest(n, CARS).c_str());
+        },
+        420);
+    go("crude subsidy, gas out", [](int, Eco& e, Nation&) { e.mix[PW_GAS] = 0; });
+    go("sanctioned by all", [](int n, Eco&, Nation&) {
+      for (auto& x : G.nat) x.sanction[n] = 1;
+    });
+    go("saudi pumps 40%", [](int, Eco&, Nation&) {
+      for (auto* c : {"SAU", "IRQ", "ARE", "KWT", "IRN", "RUS"}) G.eco[typeIdx(c)].quota = .4f;
+    });
+    newGame(typeIdx("IRL"), 1);
+    invest(G.player, CARS), nukeProgramme(G.player, 2);
+    for (int k = 0; k < 200; k++) step();
+    float a = G.eco[G.player].price[FOOD], b = G.nat[G.player].nuke;
+    size_t j = G.jobs.size();
+    bool sv = saveGame("/tmp/e.sav");
+    string e;
+    bool ld = loadGame("/tmp/e.sav", e);
+    printf("save %d load %d same price %d nuke %d jobs %d\n", sv, ld, a == G.eco[G.player].price[FOOD], b == G.nat[G.player].nuke,
+           j == G.jobs.size());
+  }
+  if (which == 11) {  // the end of the world
+    newGame(typeIdx("USA"), 1);
+    int a = typeIdx(c > 2 ? v[2] : "USA"), b = typeIdx(c > 3 ? v[3] : "RUS");
+    for (int k = 0; k < 40; k++) step();
+    auto g = nukeGuess(a, b, 3, c > 4 ? atoi(v[4]) : 1700);
+    printf("guess: %d hits, %.0f million dead, %.0f come back, soot %.2f\n", g.hits, g.deaths, g.back, g.soot);
+    printf("launch '%s'\n", nukeLaunch(a, b, 3, c > 4 ? atoi(v[4]) : 1700).c_str());
+    for (int d = 0; d < 700; d++) {
+      while (G.asks.size()) answer(G.asks[0].id, 1);
+      if (d == 0 || d == 3 || d == 30 || d == 200 || d == 699) {
+        float a = 0, b = 0, p = 0;
+        for (int n = 0; n < (int)G.nat.size(); n++)
+          if (G.nat[n].alive) a += G.nat[n].pop * G.eco[n].met[FOOD], b += G.nat[n].pop * G.eco[n].met[CROPS], p += G.nat[n].pop;
+        auto& e = G.eco[typeIdx("NGA")];
+        printf(
+            "world pop %.0f food %.2f crops %.2f  NGA cap %.3f out %.3f need %.3f stock %.1f mul %.2f world bid %.2f offer "
+            "%.2f\n",
+            p, a / p, b / p, e.cap[CROPS], e.out[CROPS], e.need[CROPS], e.stock[CROPS], e.mul[CROPS], G.wanted[CROPS],
+            G.offered[CROPS]);
+      }
+      if (d == 0 || d == 3 || d == 30 || d == 200 || d == 699)
+        printf(
+            "day %d soot %.2f dead %.0fm scars %zu crops %.2f food met: BRA %.2f NGA %.2f  %s pop %.0f idx %.2f  %s pop %.0f idx "
+            "%.2f\n",
+            G.day(), G.soot, G.nukeDead, G.scars.size(), G.world[CROPS], G.eco[typeIdx("BRA")].met[FOOD],
+            G.eco[typeIdx("NGA")].met[FOOD], G.nat[a].name.c_str(), G.nat[a].pop, G.eco[a].idx, G.nat[b].name.c_str(),
+            G.nat[b].pop, G.eco[b].idx);
+      for (int k = 0; k < TICKS; k++) step();
     }
   }
   if (which == 3) {  // every scenario: does it load cleanly, and what happens

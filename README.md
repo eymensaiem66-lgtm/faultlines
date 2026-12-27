@@ -25,6 +25,9 @@ The first time, Windows may say it doesn't recognise the app, because the game i
 - **Sandbox tools.** Paint land, place brigades, start wars, switch country at any time.
 - **Twelve historical wars.** World War I, World War II, Barbarossa, the 1948 Arab-Israeli war, Korea, Vietnam, the Six-Day War, Yom Kippur, Iran-Iraq, the Cold War turning hot in 1983, the Gulf War and Syria 2014. Each has its own borders, countries, armies and weapons, and other countries join on the real dates unless you switch that off.
 - **Strikes you aim yourself.** Air raids, rockets, attack drones, cruise missiles and ballistic missiles. Build them in your factories, pick a target and what to aim for, and launch. Air defence shoots some down, and the other side fires back.
+- **Formable nations.** 249 of them, and at least one for every country. Some are from history (Rome, the Ottomans, Gran Colombia), some never happened (a Celtic Union, the United States of Africa). Take the land, let puppets hold it, buy it, or invite friends to join. When you proclaim one, your name, flag and colour change on the map. Militias and uprisings can form them too, or take over their whole country. Find them under World.
+- **Nuclear weapons.** Nine countries start with them. Others can build one openly, or in secret and risk being found out. The war room shows the likely deaths and what would come back before you fire. Enough smoke dims the sun and harvests fail everywhere.
+- **A deep economy.** Forty goods with supply chains, a world market where shortages push prices up, tax bands, sales tax, tariffs and subsidies per good, state or worker owned industries, power stations and their fuel, a central bank, printing money, currency pegs, bank runs, credit ratings, the IMF, default, a wealth fund, strikes, wages and working hours. Every country runs on the same rules.
 - **Trading strikes, short of war.** Two countries can hit each other with missiles and aircraft without any army crossing the border. Every hit pushes the tension up and quiet days bring it down. Hit back, hold fire, offer to stop, or let it become a real war. Other countries do this on their own too.
 - **Quick starts.** Ten situations you can be in with one click: Taiwan, a cartel, an uprising in Cork, Texas leaving, and more.
 - **The world talks back.** Leaders call to threaten, beg or gloat, and you answer them. Your country's newspaper prints a front page for the big moments, which you can save as a picture. Every leader is invented.
@@ -37,6 +40,14 @@ The first time, Windows may say it doesn't recognise the app, because the game i
 - **Armed groups on today's map.** Hezbollah, the Houthis, Hamas, Iraqi militias, Islamic State, the Mexican cartels, ELN, FARC dissidents, Clan del Golfo, PCC, Comando Vermelho and more, along with breakaway regions such as Transnistria. You can play any of them. Sizes and territory are rough.
 
 ![Israel fires cruise missiles in a strike exchange](docs/exchange.jpg)
+
+![The Ottoman Empire, proclaimed](docs/formable.jpg)
+
+![Choosing a nation to form](docs/formables.jpg)
+
+![A supply chain in the Economy window](docs/economy.jpg)
+
+![A nuclear exchange](docs/nuclear.jpg)
 
 ![A front page](docs/frontpage.jpg)
 
@@ -94,6 +105,9 @@ cmake --build build --config Release
 | `src/navy.cpp` | Fleets, sea battles, blockades and landings |
 | `src/layers.cpp` | Map layers and trade blocs, from `assets/religion.txt` and `assets/tradeblocs.txt` |
 | `src/strikes.cpp` | Air raids, rockets and missiles |
+| `src/market.cpp` | Goods, prices, jobs, banks and debt. Country strengths are in `assets/economy.txt` |
+| `src/formables.cpp` | Nations you can form, from `assets/formables.txt` |
+| `src/nukes.cpp` | Nuclear weapons and what follows |
 | `src/clash.cpp` | Strike exchanges below the level of war |
 | `src/voices.cpp` | Newspapers and leaders |
 | `src/fx.cpp` | Missiles, aircraft, explosions |
@@ -104,8 +118,8 @@ cmake --build build --config Release
 | `src/mapui.cpp`, `src/ui.cpp` | Symbols, windows, mouse and keys |
 | `src/world.cpp` | Map loading and balance tables |
 
-The wars are plain text files, so you can change them or add your own without building anything. See [docs/scenarios.md](docs/scenarios.md).
+The wars are plain text files, so you can change them or add your own without building anything. See [docs/scenarios.md](docs/scenarios.md). Formable nations are plain text too: open `assets/formables.txt`, which explains itself at the top.
 
 ## Credits
 
-Satellite picture and heights from NASA Blue Marble and NASA topography. Towns, roads and borders from Natural Earth. Flags from flag-icons. Fonts are Barlow, Rajdhani, UnifrakturCook, Abril Fatface and Old Standard, under the SIL Open Font License. Built with Dear ImGui, GLFW, glad, libwebp, stb, miniaudio, minih264 and minimp4. Inspired by *State of Command* by Layth El Zaim, with none of its code or art.
+Satellite picture and heights from NASA Blue Marble and NASA topography. Towns, roads and borders from Natural Earth. Flags from flag-icons. Fonts are Barlow, Rajdhani, UnifrakturCook, Abril Fatface and Old Standard, under the SIL Open Font License. Built with Dear ImGui, GLFW, glad, libwebp, stb, miniaudio, minih264 and minimp4. Inspired by *State of Command* by Layth El Zaim, with economy ideas from *Geoplanetical* by Polytale Games. None of their code or art is used.

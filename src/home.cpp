@@ -601,6 +601,8 @@ void economy() {
     base *= 1 + pm;
     float drag = std::max(0.f, c.tax[0] - .3f) * .5f + std::max(0.f, c.tax[1] - .2f) * .7f;
     base *= 1 - drag - .04f * c.draft;
+    auto& e = G.eco[n];
+    base *= e.idx;
     c.gdp = c.gdp0 * std::max(.02f, base / std::max(.001f, c.start)) + (c.kind ? .5f : 0);
     float tr = 0;
     for (int j = 0; j < N; j++)
@@ -610,7 +612,12 @@ void economy() {
     tr *= 1 - .7f * c.block;
     c.parts[0] = base * .45f * c.tax[0] / .3f;
     c.parts[1] = base * .35f * c.tax[1] / .2f;
-    c.parts[2] = (base * .2f + tr) * c.tax[2] / .1f;
+    {  // customs and sales tax: more trade, more duty
+      float av = 0, im = 0;
+      for (int g = 0; g < GOODN; g++) av += (c.tax[2] + e.tar[g]) * e.imp[g], im += e.imp[g];
+      tr *= .4f + .6f * e.access;
+      c.parts[2] = base * .2f + tr * (im > 0 ? av / im : c.tax[2]) / .1f + c.parts[6];
+    }
     c.trade = tr;
     float inc = c.parts[0] + c.parts[1] + c.parts[2];
     if (c.sponsor >= 0 && G.nat[c.sponsor].alive) {
@@ -621,9 +628,9 @@ void economy() {
       c.parts[7] = c.kind == MILITANT ? .15f : 0, inc += c.parts[7];
     c.income = inc;
     float sp = 0;
-    for (int i = 0; i < 4; i++) sp += base * .24f * c.spend[i];
+    for (int i = 0; i < 4; i++) sp += base * (year() > 1990 && !c.kind ? .37f : .24f) * c.spend[i];
     c.upkeep = (bu[n] + sq[n] * .05f + c.navy * .03f) * c.wage * (.6f + .8f * c.spend[4]) * (inWar(n) ? 1.3f : 1);
-    float interest = float(c.debt) * .0002f;
+    float interest = float(c.debt) * e.bond / 36500;
     // factories
     c.facs = fa[n] + int(c.seq[1] * .0f +
                          std::pow(std::max(.1f, c.start), .6f) * 1.6f * G.total * std::min(1.f, base / std::max(.01f, c.start)) +
@@ -643,7 +650,7 @@ void economy() {
       l.fac = std::max(0, std::min(l.fac, c.facs - used));
       used += l.fac;
       auto& e = EQ[l.eq];
-      if (!l.fac) continue;
+      if (!l.fac || (l.eq == NUKE && c.nuke < 1)) continue;
       l.eff = std::min(1.f, l.eff + .008f);
       float pw = l.fac * l.eff * (1 + .05f * c.tech[0]) * ord;
       float units = pw / e.days;
@@ -673,14 +680,19 @@ void economy() {
     c.lastNet = net;
     c.money += net;
     if (c.money < 0) {
-      c.debt -= c.money;
+      if (e.shut > G.day() && c.kind == STATE) {  // nobody lends, so the printing presses run
+        float k = float(-c.money) / yearOf(n);
+        e.push += k * 170;
+        e.conf = std::max(0.f, e.conf - k * 90);
+        e.cbDebt -= float(c.money);
+      } else
+        c.debt -=
+            c.money *
+            (n == G.player ? 1.f : clampv(c.gdp / std::max(.01f, base * 365), .1f, 1.f));  // small states borrow on a small scale
       c.money = 0;
     }
-    float ds = float(c.debt) / std::max(.1f, base * 365);
-    c.infl = clampv(c.infl + ((2 + ds * 16 + (inWar(n) ? 3 : 0)) - c.infl) * .01f, 0.f, 90.f);
-    c.fx = 1 / (1 + (c.infl - 2) * .02f + ds * .15f);
-    if (c.debt > 0 && c.money > base * 60) {
-      double p = std::min(c.debt, c.money * .02);
+    if (c.debt > 0 && c.money > base * 60 && n != G.player) {
+      double p = std::min(c.debt, c.money * (debtShare(n) > .4f ? .01 : .001));
       c.debt -= p;
       c.money -= p;
     }
@@ -817,7 +829,15 @@ void politics() {
     tg[BUSINESS] += -tc * 1.6f - (c.tax[2] - .1f) * 1.2f + (c.spend[3] - .5f) * .35f;
     tg[MILITARY] += (c.spend[4] - .5f) * .8f + (w ? .05f : 0);
     tg[FARMERS] += (c.spend[3] - .5f) * .3f - (c.tax[2] - .1f) * .5f;
-    float inf = std::max(0.f, c.infl - 5) * .006f, tr = c.tired * .005f;
+    auto& e = G.eco[n];
+    tg[WORKERS] += (e.minWage - .45f) * .25f + (40 - e.hours) * .008f * (year() > 1955) + (e.dole - .4f) * .12f +
+                   (65 - e.retire) * .010f - (e.jobless - .06f) * 1.3f - (e.vat[0] - .05f) * .8f - (1 - e.met[FOOD]) * 1.6f;
+    tg[MIDDLE] += -(e.vat[1] - .2f) * .8f - (e.capGain - .2f) * .25f - std::max(0.f, .95f - e.met[POWER]) * 1.2f -
+                  (e.jobless - .06f) * .5f + (e.shares - 1) * .04f;
+    tg[BUSINESS] += -(e.minWage - .45f) * .3f - (40 - e.hours) * .006f * (year() > 1955) - e.windfall * .2f -
+                    (e.capGain - .2f) * .4f + (e.conf - 65) * .002f - (e.closed ? .08f : 0);
+    tg[FARMERS] += clampv((e.price[CROPS] / std::max(.05f, e.level) - 1) * .15f, -.1f, .1f) + e.sub[CROPS] * .4f;
+    float inf = std::min(.45f, std::max(0.f, c.infl - 5) * .006f), tr = c.tired * .005f;
     float sum = 0;
     static const float wt[CLSN] = {.27f, .22f, .13f, .15f, .15f, .08f};
     for (int k = 0; k < CLSN; k++) {

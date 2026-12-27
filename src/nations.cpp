@@ -119,6 +119,7 @@ static void templates(Nation& n) {
                {"Reserve Brigade", {INF, INF, MILITIA}}};
   }
 }
+void freshTemplates(int n) { templates(G.nat[n]); }
 static void lines(Nation& n, int facs) {
   n.lines.clear();
   auto add = [&](int e, float s) {
@@ -195,6 +196,7 @@ void newGame(int player, float aggr, const Scenario* sc) {
     old = sc->y < 2010;
     G.aiWars = 0;
   }
+  for (int n = 0; n < MAXN; n++) ecoFresh(n);
   int N = (int)G.nat.size();
   for (int t = 0; t < W.NT; t++) {
     auto& s = G.ts[t];
@@ -395,6 +397,9 @@ void newGame(int player, float aggr, const Scenario* sc) {
     G.log.clear();
     datedEvents();
   }
+  startMarket();
+  startNukes();
+  market();
   startTradeBlocs();
   startFleets();
   recStart();
@@ -480,6 +485,9 @@ static void ask(int kind, int from, int vs, int war, const string& t, const stri
   a.opts = o;
   a.data = data;
   G.asks.push_back(a);
+}
+void askPlayer(int kind, int from, int data, const string& t, const string& x, const vector<string>& o) {
+  ask(kind, from, -1, -1, t, x, o, data);
 }
 void joinWar(War& w, int n, bool sideA) {
   auto& s = sideA ? w.A : w.B;
@@ -1064,6 +1072,10 @@ void answer(int id, int opt) {
         if (opt == 3) declareWar(n, a.from, true);
       }
       break;
+    case 9:
+    case 10:
+      ecoAnswer(n, a.kind, a.data, opt);
+      break;
     case 7:
       if (!opt) runDated(a.data);
       break;
@@ -1241,6 +1253,15 @@ int createFaction(const FactionSpec& s, string& err) {
   people(n);
   templates(n);
   G.nat[id] = n;
+  ecoFresh(id);
+  {
+    auto &a = G.eco[id], &b = G.eco[h];  // it starts with the prices and power stations it grew up with
+    std::copy(b.price, b.price + GOODN, a.price);
+    std::copy(b.met, b.met + GOODN, a.met);
+    std::copy(b.mix, b.mix + PLANTN, a.mix);
+    std::copy(b.mul, b.mul + GOODN, a.mul);
+    a.idx = b.idx, a.level = b.level, a.cpi = b.cpi, a.rate = a.rateAim = b.rate + 2, a.conf = 45;
+  }
   auto& N = G.nat[id];
   N.happy[MILITARY] = .75f;
   vector<int> got{s.town};
@@ -1548,9 +1569,15 @@ void aiThink(int n) {
   if (c.stab < 40)
     c.spend[0] = .7f, c.tax[0] = .27f;
   else if (c.lastNet < 0)
-    c.tax[0] = std::min(.4f, c.tax[0] + .02f), c.spend[0] = std::max(.3f, c.spend[0] - .05f);
-  else if (c.money > c.income * 60)
-    c.tax[0] = std::max(.28f, c.tax[0] - .01f);
+    c.tax[0] = std::min(.4f, c.tax[0] + .02f), [&] {
+      c.spend[0] = std::max(.3f, c.spend[0] - .05f);
+      for (int i = 1; i < 4; i++) c.spend[i] = std::max(.38f, c.spend[i] - .012f);
+    }();
+  else if (c.money > c.income * 60) {
+    c.tax[0] = std::max(.24f, c.tax[0] - .01f);
+    if (year() > 1990)
+      for (int i = 0; i < 4; i++) c.spend[i] = std::min(.8f, c.spend[i] + .01f);
+  }
   if (w && c.money > 8) {  // bring depots up behind a long advance
     int put = 0;
     for (auto& u : G.units)
@@ -1594,7 +1621,7 @@ void aiThink(int n) {
               : r < .93f               ? 4
                                        : 6;
       if (recruit(n, c.temps[std::min<int>(t, (int)c.temps.size() - 1)], c.cap).size())
-        recruit(n, c.temps[c.kind ? 0 : 6], c.cap);
+        recruit(n, c.temps[c.kind ? 0 : std::min<size_t>(6, c.temps.size() - 1)], c.cap);
     }
   }
   if (c.res < 0 && c.money > techCost(n, 0) * 1.5f) research(n, rint_(6));
@@ -1682,7 +1709,7 @@ void aiThink(int n) {
     if (op > -14 - 12 / std::max(.4f, G.aiAggr) || (c.ideo == DEMOCRACY && G.nat[o].ideo == DEMOCRACY && op > -55)) continue;
     float d = power(o);
     for (int j : wouldJoin(n, o)) d += power(j) * .7f;
-    float r = power(n) / std::max(1.f, d) * (1 - op / 200) * (inWar(o) ? 1.3f : 1);
+    float r = power(n) / std::max(1.f, d) * (1 - op / 200) * (inWar(o) ? 1.3f : 1) * (G.nat[o].stock[NUKE] >= 1 ? .3f : 1.f);
     if (r > bs) bs = r, b = o;
   }
   if (b >= 0)
@@ -1713,12 +1740,16 @@ static void aiAir(int n) {
 
 /* ---------- the clock ---------- */
 void daily() {
+  market();
   economy();
   politics();
   int d = G.day();
   datedEvents();
   clashes();
   voices();
+  nukes();
+  aiForms();
+  for (int n = d % 7; n < (int)G.nat.size(); n += 7) aiMoney(n);
   static int seen = 0;
   if (seen != year()) {
     int was = seen;
@@ -2014,6 +2045,11 @@ struct Ar {
     io(n.gdp0);
     io(n.gdp);
     io(n.wage);
+    io(n.nuke);
+    io(n.nukeOn);
+    io(n.nukeRule);
+    io(n.nukeSeen);
+    io(n.sanction);
     io(n.money);
     io(n.debt);
     io(n.infl);
@@ -2081,6 +2117,19 @@ struct Ar {
     io(g.landings);
     io(g.clashes);
     io(g.papers);
+    io(g.eco);
+    io(g.cap0);
+    io(g.use0);
+    io(g.world);
+    io(g.ratio0);
+    io(g.asset);
+    io(g.jobs);
+    io(g.formed);
+    io(g.size0);
+    io(g.scars);
+    io(g.nukeDead);
+    io(g.soot);
+    io(g.nukeFirst);
     io(g.msgs);
     io(g.hist);
     io(g.ally);
@@ -2153,6 +2202,32 @@ static bool sane(Game& g) {
   };
   for (size_t c = 0; c < g.own.size(); c++)
     if ((g.own[c] == SEA) != (W.area[c] == SEA) || (g.own[c] != SEA && g.own[c] >= N)) return false;
+  if (g.eco.size() != MAXN || g.cap0.size() != MAXN || g.use0.size() != MAXN) return false;
+  for (auto& e : g.eco) {
+    const float* f = &e.mul[0];
+    size_t k = offsetof(Eco, shut) / sizeof(float);
+    for (size_t i = 0; i < k; i++)
+      if (!num(f[i])) return false;
+    for (int i = 0; i < GOODN; i++)
+      if (e.own[i] > 2) return false;
+    if (e.strike >= GOODN || e.index > 2 || !num(e.imfLeft) || !num(e.pegAt) || !(e.level > 0)) return false;
+  }
+  for (auto* v : {&g.cap0, &g.use0})
+    for (auto& a : *v)
+      for (float x : a)
+        if (!num(x) || x < 0) return false;
+  for (float x : g.world)
+    if (!num(x)) return false;
+  for (float x : g.ratio0)
+    if (!num(x)) return false;
+  for (float x : g.asset)
+    if (!num(x)) return false;
+  if (g.size0.size() != MAXN || g.scars.size() > 9999) return false;
+  for (auto& s : g.scars)
+    if (!spot(s.p) || !num(s.k)) return false;
+  if (!num(g.soot) || g.jobs.size() > 9999 || g.formed.size() > 9999) return false;
+  for (auto& j : g.jobs)
+    if (!nat(j.nat) || j.kind > 1 || j.what >= (j.kind ? (int)PLANTN : (int)GOODN) || !num(j.add)) return false;
   for (auto& t : g.ts)
     if (t.hold >= N || t.legal >= N || t.core >= N || !num(t.unrest) || !num(t.hit) || !num(t.siege)) return false;
   auto joined = [&](int a, int b) {
@@ -2211,7 +2286,7 @@ static bool sane(Game& g) {
     if (!town(n.cap) || !natOr(n.lord) || !natOr(n.host) || !natOr(n.sponsor) || n.kind > MILITANT || n.ideo >= IDEON ||
         n.res < -1 || n.res > 5 || n.flag > 4000)
       return false;
-    if (n.custom.layout > 20 || n.custom.emblem > 20 || n.draft > 3) return false;
+    if (n.custom.layout >= LAYOUTN || n.custom.emblem >= EMBLEMN || n.nukeRule > 2 || !num(n.nuke) || n.draft > 3) return false;
     for (auto p : n.pol)
       if (p > 2) return false;
     for (auto& f : n.figs)
@@ -2243,7 +2318,7 @@ static bool saneTape(const Replay& r) {
   }
   return true;
 }
-constexpr uint32_t SAVEV = 0x464C5334, SHAREV = 0x464C5731;
+constexpr uint32_t SAVEV = 0x464C5335, SHAREV = 0x464C5732;
 bool saveGame(const string& f) {
   FILE* h = fopen((f + ".tmp").c_str(), "wb");
   if (!h) return false;

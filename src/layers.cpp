@@ -195,6 +195,7 @@ const LayerDef LAYER[LAYERN] = {
     {"Unrest", "Where people are close to rising up", true},
     {"Wealth", "Output per person", true},
     {"Military strength", "Army, air force and navy together", false},
+    {"Formable nation", "What you hold of the nation you picked under World, Formable nations", true},
 };
 using C3 = std::array<float, 3>;
 static C3 ramp(float x, C3 a, C3 b, C3 c) {
@@ -257,10 +258,24 @@ int layerColours(int L, int who, vector<C3>& col, vector<LayerKey>& key) {
         const float* c = F + 3 * townFaith(t);
         col[t] = {c[0], c[1], c[2]};
         ppl[townFaith(t)] += W.town[t].pop;
-      } else if (L == L_UNREST)
+      } else if (L == L_FORM)
+        break;
+      else if (L == L_UNREST)
         col[t] = ramp(G.ts[t].unrest * 1.7f, GRN, SAND, RED);
       else
         col[t] = ramp(wealth(t), DARK, BLUE, PALE);
+    }
+    if (L == L_FORM) {
+      C3 dark = {.16f, .18f, .21f}, mine = {.30f, .66f, .36f}, pup = {.26f, .56f, .66f}, rest = {.80f, .52f, .24f};
+      std::fill(col.begin(), col.end(), dark);
+      for (int t : shownForm.towns) {
+        int h = G.ts[t].hold;
+        col[t] = G.player >= 0 && h == G.player ? mine : G.player >= 0 && G.nat[h].lord == G.player ? pup : rest;
+      }
+      key.push_back({"Yours", {mine[0], mine[1], mine[2]}, 0});
+      key.push_back({"Your puppets", {pup[0], pup[1], pup[2]}, 0});
+      key.push_back({"Still missing", {rest[0], rest[1], rest[2]}, 0});
+      return 1;
     }
     if (L == L_FAITH) {
       vector<int> o;

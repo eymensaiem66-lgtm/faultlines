@@ -21,6 +21,7 @@ void showLayer(int l);
 void prepare();  // before the map is drawn
 void dropped(const char* file);
 void afterDraw();
+extern bool flagSheet;
 void openFolder(const string& d);
 bool quickStart(int i);
 // playing the war back

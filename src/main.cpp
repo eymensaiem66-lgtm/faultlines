@@ -56,6 +56,8 @@ int main(int argc, char** argv) {
     return 0;
   }
   loadLayers(dir + "/assets");
+  loadFormables(dir + "/assets");
+  loadEconomy(dir + "/assets");
   loadScenarios(dir + "/assets/scenarios");
   glfwSetErrorCallback([](int, const char* e) { fprintf(stderr, "%s\n", e); });
   if (!glfwInit()) {
@@ -183,6 +185,30 @@ int main(int argc, char** argv) {
       ui::replaySetup(f, l, k);
       printf("replay %d\n", ui::openReplay());
       if (o.count("film")) printf("film %d\n", ui::startFilm(o["film"]));
+    }
+    if (o.count("open")) {  // "Economy:3,Diplomacy"
+      string w;
+      for (char c : o["open"] + ",")
+        if (c == ',')
+          ui::open(w), w.clear();
+        else
+          w += c;
+    }
+    if (o.count("free")) G.freeAll = true;
+    if (o.count("flags")) ui::flagSheet = true;
+    if (o.count("form")) {  // take the land and proclaim it
+      for (auto& f : formables)
+        if (f.name == o["form"]) {
+          for (int t : f.towns)
+            if (hold(t) != G.player) giveTown(t, G.player);
+          printf("form: %s\n", formNation(G.player, f, true).c_str());
+          view::refreshColours();
+          break;
+        }
+    }
+    if (o.count("nuke")) {
+      auto q = o["nuke"];
+      printf("nuke: %s\n", nukeLaunch(G.player, typeIdx(q.substr(0, 3)), 3, q.size() > 4 ? atoi(q.c_str() + 4) : 20).c_str());
     }
     if (o.count("layer")) ui::showLayer(atoi(o["layer"].c_str()));
     string l = o["win"];

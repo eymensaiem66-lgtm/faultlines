@@ -77,7 +77,7 @@ bool loadWorld(const string& dir, string& err);
 V2 along(const Edge& e, bool rail, float t, float* ang = nullptr);
 
 /* ---------- things armies use ---------- */
-enum Eq { RIFLE, SHELL, TRUCK, AFV, TANK, GUN, AA, DRONE, JET, BOMB, MISSILE, SHIP, ROCKET, OWDRONE, BALLISTIC, EQN };
+enum Eq { RIFLE, SHELL, TRUCK, AFV, TANK, GUN, AA, DRONE, JET, BOMB, MISSILE, SHIP, ROCKET, OWDRONE, BALLISTIC, NUKE, EQN };
 struct EqDef {
   const char* name;
   float days, steel, money, oil;
@@ -258,6 +258,9 @@ struct Nation {
   int polCd = 0;
   vector<Figure> figs;
   float tech[6] = {};
+  float nuke = 0;                    // how far a bomb programme has got, 1 is a working bomb
+  uint8_t nukeOn = 0, nukeRule = 1;  // 1 openly, 2 in secret; 0 never first, 1 last resort, 2 whenever it helps
+  int nukeSeen = 0;                  // the day the world found out
   int res = -1;
   float resLeft = 0, resAll = 1;
   vector<Template> temps;
@@ -274,8 +277,96 @@ struct Nation {
   Hist hist;
   int think = 0;
   bool fixedIdeo = false;
-  float block = 0, shipsLost = 0;  // share of its ports an enemy navy has closed
-  int sit = 0;                     // stays on the defensive until this day
+  std::array<uint8_t, MAXN> sanction = {};  // countries it won't trade with
+  float block = 0, shipsLost = 0;           // share of its ports an enemy navy has closed
+  int sit = 0;                              // stays on the defensive until this day
+};
+/* ---------- goods and money ---------- */
+enum Good : uint8_t {
+  CROPS,
+  LIVESTOCK,
+  FISH,
+  TIMBER,
+  COTTON,
+  COAL,
+  CRUDE,
+  GAS,
+  IRON,
+  ORE,
+  RARE,
+  GOLD,
+  CEMENT,
+  POWER,
+  FUEL,
+  STEEL,
+  METALS,
+  CHEMICALS,
+  FERTILISER,
+  PLASTICS,
+  PAPER,
+  FOOD,
+  DRINKS,
+  CLOTHING,
+  MEDICINE,
+  FURNITURE,
+  CHIPS,
+  ELECTRONICS,
+  CARS,
+  MACHINERY,
+  PLANES,
+  WEAPONS,
+  BUILDING,
+  SHOPS,
+  HAULAGE,
+  SOFTWARE,
+  BANKING,
+  TOURISM,
+  HOUSING,
+  SERVICES,
+  GOODN
+};
+enum Plant : uint8_t { PW_COAL, PW_GAS, PW_OIL, PW_NUCLEAR, PW_HYDRO, PW_WIND, PW_SOLAR, PLANTN };
+struct GoodDef {
+  const char *key, *name;
+  uint8_t group;  // 0 from the land, 1 materials, 2 things people buy, 3 heavy goods, 4 services
+  bool trade;
+  int from;          // first year it exists
+  float poor, rich;  // share of what a poor and a rich country spends on it
+  float work;        // jobs for each unit of value
+  const char* what;
+};
+extern const GoodDef GOOD[GOODN];
+extern const char* PLANTNAME[PLANTN];
+struct GoodUse {
+  uint8_t g;
+  float k;
+};
+const vector<GoodUse>& madeFrom(int g);  // what one unit of it uses up
+struct Eco {                             // one country's economy
+  float mul[GOODN], add[GOODN], cap[GOODN], out[GOODN], need[GOODN], met[GOODN], price[GOODN], stock[GOODN], imp[GOODN],
+      exp[GOODN];
+  float tar[GOODN], sub[GOODN], keep[GOODN], order[GOODN];
+  float mix[PLANTN], plant[PLANTN], quota;
+  float idx, jobless, wage, cpi, slow, conf, bond, rate, rateAim, bank, reserves, shares, cbDebt, push, access, level;
+  float band[4], allowance, capGain, vat[3], windfall, minWage, hours, retire, dole;
+  float drift;    // wages creeping into higher bands
+  float fund[3];  // shares, gold and bitcoin the state owns
+  float tax, bal, imports, exports, subCost, stateGain, doleCost, idle;
+  int shut, imf, imfNext, strikeTill, crisis, defaults;
+  uint8_t index, peg, freeBank, closed, controls, strike;
+  uint8_t own[GOODN];  // 0 private, 1 state, 2 owned by its workers
+  float imfLeft, pegAt;
+};
+struct Job {  // a factory, a mine or a power station going up
+  int nat = 0;
+  uint8_t kind = 0, what = 0;  // kind: 0 capacity for a good, 1 power plant
+  float add = 0;
+  int left = 0, all = 0;
+};
+struct Scar {  // where a nuclear weapon went off
+  V2 p;
+  int day = 0;
+  float k = 1;
 };
 struct Dated {  // something that happened on a known day
   int day = 0, a = -1, b = -1, c = -1, n = 0;
@@ -340,7 +431,7 @@ struct Ask {
 struct Boom {
   V2 p;
   float t;
-  uint8_t kind;  // 0 hit, 1 small, 2 shot down in the air, 3 answer to a click, 4 bombing run, 5 flak
+  uint8_t kind;  // 0 hit, 1 small, 2 shot down in the air, 3 answer to a click, 4 bombing run, 5 flak, 6 nuclear
   int id = 0;    // the missile or aircraft it belongs to
 };
 struct TownState {
@@ -369,6 +460,17 @@ struct Game {
   vector<Clash> clashes;
   vector<Paper> papers;
   vector<Msg> msgs;
+  vector<Eco> eco;                              // one for every slot, used or not
+  vector<std::array<float, GOODN>> cap0, use0;  // what each homeland made and used on the first day
+  std::array<float, GOODN> world, ratio0, offered, wanted;
+  float soot = 0;                          // what the bombs threw into the sky, 0 to 1
+  bool nukeFirst = true;                   // whether the computer may use the bomb first
+  std::array<float, 3> asset = {1, 1, 1};  // world shares, gold, bitcoin
+  vector<Job> jobs;
+  vector<std::array<float, 2>> size0;  // each homeland's wealth and oil on the first day
+  vector<Scar> scars;
+  double nukeDead = 0;
+  vector<string> formed;  // nations that have been proclaimed
   vector<int8_t> hist;
   vector<uint8_t> ally, trade;
   vector<int> pact;
@@ -394,6 +496,7 @@ extern Game G;
 
 /* ---------- lookups ---------- */
 float rnd();
+void askPlayer(int kind, int from, int data, const string& title, const string& text, const vector<string>& opts);
 inline int rint_(int n) { return n > 0 ? int(rnd() * n) % n : 0; }
 inline int K(int a, int b) { return a < b ? a * MAXN + b : b * MAXN + a; }
 bool atWar(int a, int b);
@@ -511,7 +614,7 @@ const char* bnName(int b);
 const char* sqName(int k);
 float sqRange(int k);
 
-const int STRIKES = 5;
+const int STRIKES = 6;
 struct StrikeDef {
   const char* name;
   Eq eq;
@@ -542,11 +645,78 @@ bool canReach(int n, int o);
 void clashes(), aiClash(int n);
 
 // the world talking back
-enum { P_WAR, P_CAPITAL, P_FALL, P_RISING, P_LAND, P_CLASH, P_STRIKE, P_CALM, P_PEACE, P_COUP };
+enum { P_WAR, P_CAPITAL, P_FALL, P_RISING, P_LAND, P_CLASH, P_STRIKE, P_CALM, P_PEACE, P_COUP, P_FORM, P_NUKE, P_BUST };
 void press(int kind, int a, int b, int town, float n = 1);
 void voices();
 string answerMsg(int id, int opt);
 string leaderName(int n), leaderRole(int n);
+
+// the bomb
+struct NukeGuess {
+  int hits = 0;
+  float deaths = 0, back = 0, soot = 0;  // deaths in millions, warheads that would come back
+};
+extern const char* NUKEAIM[4];
+void startNukes(), nukes();
+bool nukeLand(Flight& f);
+vector<int> nukeTargets(int n, int foe, int what, int count);
+NukeGuess nukeGuess(int n, int foe, int what, int count);
+string nukeLaunch(int n, int foe, int what, int count, bool answer = false);
+string nukeProgramme(int n, int how);  // 0 stop, 1 openly, 2 in secret
+void nukeUsed(int n, int foe);
+float nukeRange(int n);
+
+// goods, prices, banks and debt
+void loadEconomy(const string& dir);
+void startMarket();    // work out who makes and uses what on the first day
+void market();         // one day
+void ecoFresh(int n);  // sensible defaults for a new country
+void aiMoney(int n);
+float ecoDay(int n);     // the size of the economy, a day
+float yearOf(int n);     // the same, a year
+float debtShare(int n);  // debt as a share of a year's economy
+const char* rating(int n);
+float bandRate(const Eco& e, float drift = 0);  // what people pay on average
+float investCost(int n, int g), plantCost(int n, int p);
+int investDays(int g), plantDays(int p);
+string invest(int n, int g), buildPlant(int n, int p);
+string setOwner(int n, int g, int own);
+float ownerCost(int n, int g, int own);
+string borrow(int n, double amount), printMoney(int n, double amount), repayBank(int n, double amount), stopPaying(int n),
+    callImf(int n);
+string rescueBanks(int n, int how), setPeg(int n, bool on), setFreeBank(int n, bool on), tradeAsset(int n, int a, double amount);
+void ecoAnswer(int n, int kind, int data, int opt);
+bool plantOK(int p);
+extern vector<float> priceLog[GOODN], worldLog[GOODN];  // a year of prices for whoever is playing
+
+// nations you can form
+const int LAYOUTN = 21, EMBLEMN = 27;
+extern const char* LAYOUTNAME[LAYOUTN];
+extern const char* EMBLEMNAME[EMBLEMN];
+struct Formable {
+  string name, about, cap;
+  vector<string> by, need;
+  Flag flag;
+  float col[3] = {.5f, .5f, .5f};
+  bool old = false, rebel = false;
+  int at = 80, gov = -1;
+  vector<int> towns;
+  float all = 0;  // people living there
+};
+extern vector<Formable> formables;
+extern Formable shownForm;  // the one coloured on the map
+void loadFormables(const string& dir);
+void freshTemplates(int n);
+int homeland(int town);                                                             // whose town it is on today's map
+bool canForm(int n, const Formable& f);                                             // whether it's one of theirs at all
+vector<Formable> formsOf(int n);                                                    // everything n could become
+float formShare(int n, const Formable& f, std::map<int, float>* others = nullptr);  // how much of it n and its puppets hold
+string formNation(int n, const Formable& f, bool force = false, bool keepGov = false);
+string unionInvite(int n, int o, const Formable& f);  // ask a friend to join peacefully
+float landPart(int o, const Formable& f),
+    landPrice(int o, const Formable& f);  // how much of o's country it is, and what it costs
+string buyLand(int n, int o, const Formable& f);
+void aiForms();
 
 // the sea
 void startFleets();
@@ -570,7 +740,7 @@ void mergeFleets(const vector<int>& ids);
 // what the map can be coloured by
 const int FAITHN = 12;
 extern const char* FAITH[FAITHN];
-enum Layer { L_KIND, L_GOV, L_FAITH, L_SIDES, L_TRADE, L_LIKES, L_STAB, L_UNREST, L_WEALTH, L_ARMY, LAYERN };
+enum Layer { L_KIND, L_GOV, L_FAITH, L_SIDES, L_TRADE, L_LIKES, L_STAB, L_UNREST, L_WEALTH, L_ARMY, L_FORM, LAYERN };
 struct LayerDef {
   const char *name, *what;
   bool town;

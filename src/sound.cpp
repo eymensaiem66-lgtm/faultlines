@@ -85,6 +85,26 @@ static void makeClips() {
   room(clip[BOOM], .5f, 1.1f);
   clip[BIGBOOM] = blast(3.0f, 120, 27, 7000, 1.5f);
   room(clip[BIGBOOM], .7f, 1.8f);
+  clip[NUKEBOOM] = blast(7.5f, 90, 18, 5200, 1.9f);
+  {
+    Buf& b = clip[NUKEBOOM];  // a long roll of thunder after the crack
+    LP l, m;
+    for (size_t i = 0; i < b.size(); i++) {
+      float t = float(i) / SR;
+      b[i] = sat(b[i] + m(l(ns(), 130), 80) * 16 * std::min(1.f, t * 1.3f) * std::exp(-t * .45f) * (.7f + .3f * std::sin(t * 5)));
+    }
+    room(b, .8f, 2.6f);
+    Buf& s = clip[SIREN];
+    s.resize(SR * 6);
+    float ph = 0;
+    for (size_t i = 0; i < s.size(); i++) {
+      float t = float(i) / SR, f = 300 + 260 * (.5f - .5f * std::cos(t * PI2 / 3));
+      ph += f / SR;
+      float w = 2 * (ph - std::floor(ph)) - 1;
+      s[i] = (std::sin(ph * PI2) * .7f + w * .2f) * std::min(1.f, t * 2) * std::min(1.f, (6 - t) * 1.2f);
+    }
+    room(s, .6f, 1.6f);
+  }
   {
     Buf& b = clip[LAUNCH];
     b.resize(SR * 2.6);

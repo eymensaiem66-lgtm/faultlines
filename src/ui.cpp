@@ -14,6 +14,7 @@ bool paused = true, menu = true, quit = false, replaying = false;
 int speed = 2;
 float S = 1;
 ImFont *fBody, *fHead, *fBold;
+static int ecoTab = -1;
 static ImFont *fMast, *fNews, *fPrint;
 static void loadPrefs();
 static void savePrefs();
@@ -49,7 +50,11 @@ struct Win {
 };
 static std::map<string, bool> W_;
 static bool& on(const char* n) { return W_[n]; }
-void open(const string& n) { W_[n] = true; }
+void open(const string& full) {
+  string n = full.substr(0, full.find(':'));
+  if (full.size() > n.size()) ecoTab = atoi(full.c_str() + n.size() + 1);
+  W_[n] = true;
+}
 static void tell(const string& s, bool bad = true) {
   msg = s;
   msgT = 4.5f;
@@ -370,6 +375,8 @@ static void topBar() {
       if (nw) PopStyleColor();
       if (op) {
         if (playing() && MenuItem("Messages")) open("Messages");
+        if (playing() && MenuItem("Formable nations")) open("Formable nations");
+        if (playing() && MenuItem("Nuclear war room")) open("Nuclear war room");
         if (MenuItem("Newspapers")) open("Newspapers");
         if (MenuItem("Watch your war back", "R")) replayGo();
         if (MenuItem("Share this world")) open("Share this world");
@@ -803,7 +810,7 @@ static void strikeWin() {
   bool any = false;
   head("Choose a weapon");
   for (int w = 0; w < STRIKES; w++) {
-    if (!strikeOK(w)) continue;
+    if (!strikeOK(w) || (w == 5 && n.nuke < 1 && !G.freeAll)) continue;
     any = true;
     PushID(w);
     auto p = GetCursorPos();
@@ -839,6 +846,7 @@ static void strikeWin() {
   PushTextWrapPos();
   TextDisabled("%s", strikeDef(stW).what);
   PopTextWrapPos();
+  if (stW == 5 && Button("Open the war room")) open("Nuclear war room");
   if (stW) {
     auto e = strikeDef(stW).eq;
     int used = 0;
@@ -1254,7 +1262,9 @@ void showLayer(int l) { setLayer(l); }
 static int layerFor() {
   return likeWho >= 0 && likeWho < (int)G.nat.size() && G.nat[likeWho].alive ? likeWho : G.player >= 0 ? G.player : 0;
 }
+static void pickForm();
 static void refreshLayer(float dt) {
+  if (layer == L_FORM && shownForm.towns.empty()) pickForm();
   static float t = 0;
   static int tick = -1;
   t -= dt;
@@ -1416,7 +1426,7 @@ static void prodWin() {
     TableSetupColumn("Want in store");
     TableHeadersRow();
     for (int i = 0; i < EQN; i++) {
-      if (!eqOK(i)) continue;
+      if (!eqOK(i) || (i == NUKE && n.nuke < 1)) continue;
       Line* l = nullptr;
       for (auto& x : n.lines)
         if (x.eq == i) l = &x;
@@ -1532,79 +1542,7 @@ static void resWin() {
   }
   End();
 }
-static void ecoWin() {
-  if (!begin("Economy", 480, 600)) return;
-  auto& n = me();
-  auto pct = [&](const char* l, float* v, float mx, const char* t) {
-    float x = *v * 100;
-    SetNextItemWidth(230 * S);
-    if (SliderFloat(l, &x, 0, mx, "%.0f%%")) *v = x / 100;
-    tip(t);
-  };
-  head("Taxes");
-  pct("Income tax", &n.tax[0], 60, "Paid by workers and the middle class. Above 30% they begin to resent it and work less.");
-  pct("Company tax", &n.tax[1], 50, "Paid by business. Too high and the economy shrinks.");
-  pct("Tariffs", &n.tax[2], 30, "Paid on goods crossing your borders.");
-  head("Spending");
-  static const char* sn[] = {"Welfare", "Health", "Schools", "Roads and power", "Armed forces"};
-  static const char* st[] = {"Keeps workers calm.", "Steady support from everyone.",
-                             "Speeds up research and pleases the middle class.", "Grows the economy and helps farmers.",
-                             "Pay and upkeep. The officers notice."};
-  for (int i = 0; i < 5; i++) pct(sn[i], &n.spend[i], 100, st[i]);
-  head("Each day");
-  if (BeginTable("b", 4)) {
-    auto c = [&](const char* k, float v) {
-      TableNextColumn();
-      TextDisabled("%s", k);
-      TableNextColumn();
-      TextColored(v >= 0 ? cGood : cBad, "%s", cash(v).c_str());
-    };
-    TableNextRow();
-    c("Income tax", n.parts[0]);
-    c("Public services", -n.parts[3]);
-    TableNextRow();
-    c("Company tax", n.parts[1]);
-    c("Army upkeep", -n.upkeep);
-    TableNextRow();
-    c("Trade and tariffs", n.parts[2]);
-    c("Factories", -n.parts[4]);
-    TableNextRow();
-    c("Foreign aid", n.parts[7]);
-    c("Interest", -n.parts[5]);
-    EndTable();
-  }
-  Text("Balance");
-  SameLine();
-  TextColored(n.lastNet >= 0 ? cGood : cBad, "%s a day", cash(n.lastNet).c_str());
-  SameLine(0, 24 * S);
-  TextDisabled("Debt");
-  SameLine();
-  Text("%s", cash(n.debt).c_str());
-  SameLine();
-  BeginDisabled(n.debt <= 0 || n.money <= 0);
-  if (SmallButton("Pay off")) {
-    double p = std::min(n.debt, n.money * .5);
-    n.debt -= p;
-    n.money -= p;
-  }
-  EndDisabled();
-  SameLine();
-  if (SmallButton("Borrow")) {
-    double a = n.income * 20;
-    n.debt += a;
-    n.money += a;
-  }
-  tip("Borrow about 20 days of income.");
-  TextDisabled("Prices rising");
-  SameLine();
-  TextColored(n.infl > 12 ? cBad : n.infl > 6 ? cGold : cGood, "%.1f%% a year", n.infl);
-  SameLine(0, 24 * S);
-  TextDisabled("Currency");
-  SameLine();
-  Text("%.2f of its starting value", n.fx);
-  graph("Size of the economy", n.hist.gdp);
-  End();
-}
+#include "moneyui.inl"
 static void polWin() {
   if (!begin("Politics", 560, 610)) return;
   auto& n = me();
@@ -1839,6 +1777,18 @@ static void dipWin() {
           else
             act(G.nat[dip].lord == P ? "Set free" : "Break alliance", 7,
                 "Ends the alliance. If you share a bloc you leave the whole bloc.", "Done");
+          {
+            bool sn = me().sanction[dip];
+            if (Button(sn ? "Lift sanctions" : "Sanctions")) {
+              me().sanction[dip] = !sn;
+              G.hist[K(P, dip)] = (int8_t)clampv(G.hist[K(P, dip)] + (sn ? 8 : -18), -100, 100);
+              if (!sn) G.trade[P * MAXN + dip] = G.trade[dip * MAXN + P] = 0;
+              tell(sn ? "Trade is open again" : "All trade with them has stopped", false);
+            }
+            tip("Stop all trade with them. It hurts them by as much as your economy matters to the world, and it hurts you a "
+                "little too.");
+            SameLine();
+          }
           act("Send envoys", 3, "Costs a day of income. Slowly warms relations.", "Envoys sent");
           SameLine();
           act("Send money", 4, "A fifth of your treasury.", "Money sent");
@@ -2328,14 +2278,12 @@ static bool facForm() {  // true when something was created
   if (Combo("Government", &id, IDEO, IDEON)) spec.ideo = (Ideo)id;
   EndGroup();
   head("Flag");
-  static const char* la[] = {"Three rows", "Three columns", "Two rows and a triangle", "Cross", "Diagonal", "Wide band"};
-  static const char* em[] = {"No emblem", "Star", "Circle", "Crescent", "Three stars", "Plus", "Sun"};
   int a = spec.flag.layout, b = spec.flag.emblem;
   SetNextItemWidth(180 * S);
-  if (Combo("##la", &a, la, 6)) spec.flag.layout = (uint8_t)a;
+  if (Combo("##la", &a, LAYOUTNAME, LAYOUTN)) spec.flag.layout = (uint8_t)a;
   SameLine();
   SetNextItemWidth(140 * S);
-  if (Combo("##em", &b, em, 7)) spec.flag.emblem = (uint8_t)b;
+  if (Combo("##em", &b, EMBLEMNAME, EMBLEMN)) spec.flag.emblem = (uint8_t)b;
   auto cl = [&](const char* n, float* c) {
     ColorEdit3(n, c, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel);
     tip(n + 2);
@@ -2347,8 +2295,8 @@ static bool facForm() {  // true when something was created
   cl("##Third colour", spec.flag.c[2]);
   cl("##Emblem colour", spec.flag.ec);
   if (Button("Shuffle")) {
-    spec.flag.layout = (uint8_t)rint_(6);
-    spec.flag.emblem = (uint8_t)rint_(7);
+    spec.flag.layout = (uint8_t)rint_(LAYOUTN);
+    spec.flag.emblem = (uint8_t)rint_(EMBLEMN);
     for (auto& c : spec.flag.c) {
       float r, g, bb;
       ColorConvertHSVtoRGB(rnd(), .35f + rnd() * .5f, .25f + rnd() * .7f, r, g, bb);
@@ -2498,6 +2446,7 @@ static void sandWin() {
   head("Rules");
   bool aw = G.aiWars;
   if (Checkbox("Countries start wars themselves", &aw)) G.aiWars = aw;
+  Checkbox("Others may use nuclear weapons first", &G.nukeFirst);
   Checkbox("Freeze everyone else", &G.freeze);
   Checkbox("Everything is free for me", &G.freeAll);
   Checkbox("Build and train instantly", &G.instant);
@@ -2790,6 +2739,7 @@ static void askWin() {
   End();
 }
 
+#include "worldui.inl"
 /* ---------- the press ---------- */
 static std::map<int, unsigned> photo;
 static int paperOpen = -1, saveIn = 0;
@@ -4187,6 +4137,8 @@ void frame(float dt) {
     townWin();
     battleWin();
     newsWin();
+    if (flagSheet) sheet();
+    if (playing()) nationsWin(), nukeWin(), formNotice();
     papersWin();
     msgsWin();
     shareWin();

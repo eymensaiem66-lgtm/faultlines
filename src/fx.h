@@ -10,7 +10,25 @@ void flash(ImDrawList* d, V2 screen, float r, float k);
 extern float speedK;  // seconds a missile takes on screen, by game speed
 }  // namespace fx
 namespace snd {
-enum Id { ARTY, BOOM, BIGBOOM, LAUNCH, ROCKETS, JETPASS, FLAK, SPLASH, CLICK, ALERT, PAPER, MSG, RADIO, HORN, SNDN };
+enum Id {
+  ARTY,
+  BOOM,
+  BIGBOOM,
+  LAUNCH,
+  ROCKETS,
+  JETPASS,
+  FLAK,
+  SPLASH,
+  CLICK,
+  ALERT,
+  PAPER,
+  MSG,
+  RADIO,
+  HORN,
+  NUKEBOOM,
+  SIREN,
+  SNDN
+};
 bool init();
 void play(Id s, V2 at, float gain = 1);  // heard by how close the camera is
 void ui(Id s, float gain = 1);

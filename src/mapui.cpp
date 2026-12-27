@@ -33,6 +33,167 @@ void drawFlag(ImDrawList* d, ImVec2 p, float w, const Nation& N) {
     drawFlag(d, p, w, h, N.custom);
   d->AddRect(p, {p.x + w, p.y + h}, IM_COL32(0, 0, 0, 150));
 }
+// the fancier badges, each drawn in a box from -1 to 1
+static void emblem(ImDrawList* d, ImVec2 o, float r, ImU32 e, int k) {
+  auto P = [&](float x, float y) { return ImVec2(o.x + x * r, o.y + y * r); };
+  auto poly = [&](std::initializer_list<ImVec2> v) {
+    ImVec2 q[24];
+    int n = 0;
+    for (auto& a : v) q[n++] = P(a.x, a.y);
+    d->AddConcavePolyFilled(q, n, e);
+  };
+  auto ln = [&](float a, float b, float c, float f, float t) { d->AddLine(P(a, b), P(c, f), e, std::max(1.f, t * r)); };
+  auto st = [&](float x, float y, float s) {
+    ImVec2 v[10];
+    for (int i = 0; i < 10; i++) {
+      float t = -1.5708f + i * .62832f, m = i & 1 ? s * .42f : s;
+      v[i] = P(x + std::cos(t) * m, y + std::sin(t) * m);
+    }
+    d->AddConcavePolyFilled(v, 10, e);
+  };
+  switch (k) {
+    case 7:
+    case 8:  // wings spread, seen from the front
+      for (int s : {-1, 1}) {
+        poly({{s * .12f, -.30f},
+              {s * .42f, -.72f},
+              {s * .98f, -.80f},
+              {s * .84f, -.42f},
+              {s * .92f, -.36f},
+              {s * .72f, -.06f},
+              {s * .78f, .04f},
+              {s * .50f, .22f},
+              {s * .14f, .22f}});
+        ln(s * .10f, .40f, s * .38f, .78f, .13f);
+      }
+      poly(
+          {{-.17f, -.42f}, {.17f, -.42f}, {.21f, .20f}, {.09f, .48f}, {.32f, .98f}, {-.32f, .98f}, {-.09f, .48f}, {-.21f, .20f}});
+      if (k == 7) {
+        d->AddCircleFilled(P(.02f, -.60f), .20f * r, e, 14);
+        d->AddTriangleFilled(P(-.10f, -.72f), P(-.40f, -.54f), P(-.10f, -.48f), e);
+      } else
+        for (int s : {-1, 1}) {
+          ln(0, -.36f, s * .18f, -.62f, .17f);
+          d->AddCircleFilled(P(s * .20f, -.72f), .16f * r, e, 12);
+          d->AddTriangleFilled(P(s * .28f, -.82f), P(s * .54f, -.68f), P(s * .28f, -.62f), e);
+        }
+      break;
+    case 9:
+      d->PathArcTo(P(.04f, -.06f), .66f * r, -1.25f, 2.3f, 20);
+      d->PathStroke(e, 0, .20f * r);
+      ln(-.40f, .44f, -.72f, .80f, .20f);
+      ln(-.38f, -.34f, .56f, .72f, .17f);
+      ln(-.66f, -.14f, -.14f, -.62f, .30f);
+      break;
+    case 10:
+      for (int i = 0; i < 12; i++) st(std::cos(i * .5236f) * .95f, std::sin(i * .5236f) * .95f, .20f);
+      break;
+    case 11:
+      poly({{-.82f, -.42f}, {-.42f, .02f}, {0, -.66f}, {.42f, .02f}, {.82f, -.42f}, {.64f, .46f}, {-.64f, .46f}});
+      d->AddRectFilled(P(-.64f, .54f), P(.64f, .74f), e);
+      for (float x : {-.82f, 0.f, .82f}) d->AddCircleFilled(P(x, x ? -.50f : -.74f), .12f * r, e, 10);
+      break;
+    case 12:
+      for (int s : {-1, 1}) {
+        ln(-s * .62f, .66f, s * .80f, -.80f, .15f);
+        ln(-s * .72f, .26f, -s * .22f, .76f, .13f);
+        ln(-s * .62f, .66f, -s * .82f, .86f, .20f);
+      }
+      break;
+    case 13:
+      d->AddRectFilled(P(-.10f, .40f), P(.10f, .95f), e);
+      for (int i = 0; i < 3; i++)
+        d->AddTriangleFilled(P(0, -.98f + i * .36f), P(-.42f - i * .16f, -.22f + i * .36f), P(.42f + i * .16f, -.22f + i * .36f),
+                             e);
+      break;
+    case 14:
+      poly({{0, -.98f}, {.24f, -.52f}, {.13f, .10f}, {.13f, .22f}, {-.13f, .22f}, {-.13f, .10f}, {-.24f, -.52f}});
+      for (int s : {-1, 1}) {
+        d->PathArcTo(P(s * .52f, -.14f), .30f * r, s > 0 ? -3.3f : .16f - 0.f, s > 0 ? .5f : -3.64f, 14);
+        d->PathStroke(e, 0, .20f * r);
+        ln(s * .22f, -.08f, s * .10f, .30f, .16f);
+        ln(s * .06f, .36f, s * .34f, .80f, .15f);
+      }
+      d->AddRectFilled(P(-.42f, .20f), P(.42f, .36f), e);
+      ln(0, .30f, 0, .95f, .18f);
+      break;
+    case 15:
+      ln(0, -.95f, 0, .95f, .16f);
+      for (int s : {-1, 1}) ln(s * .56f, -.76f, s * .56f, -.10f, .15f), ln(s * .56f, -.12f, s * .30f, .22f, .15f);
+      ln(-.34f, .20f, .34f, .20f, .15f);
+      ln(-.24f, .60f, .24f, .60f, .13f);
+      break;
+    case 16:
+      d->AddCircle(P(0, -.74f), .18f * r, e, 14, .12f * r);
+      ln(0, -.56f, 0, .88f, .16f);
+      ln(-.40f, -.30f, .40f, -.30f, .14f);
+      d->PathArcTo(P(0, .14f), .74f * r, .25f, 2.89f, 16);
+      d->PathStroke(e, 0, .16f * r);
+      break;
+    case 17:
+      for (int i = 0; i < 28; i++) {
+        auto O = [&](int k, float R, float x, float a) {
+          float t = 3.14159f + (k / 14.f - 1) * (3.14159f - a);
+          return P(x + std::cos(t) * R, std::sin(t) * R);
+        };
+        ImVec2 q[4] = {O(i, .8f, 0, .84f), O(i + 1, .8f, 0, .84f), O(i + 1, .64f, .3f, 1.196f), O(i, .64f, .3f, 1.196f)};
+        d->AddTriangleFilled(q[0], q[1], q[2], e);
+        d->AddTriangleFilled(q[0], q[2], q[3], e);
+      }
+      break;
+    case 18:
+      d->AddCircle(o, .82f * r, e, 30, .13f * r);
+      d->AddCircleFilled(o, .18f * r, e, 14);
+      for (int i = 0; i < 12; i++) ln(0, 0, std::cos(i * .5236f) * .8f, std::sin(i * .5236f) * .8f, .07f);
+      break;
+    case 19:
+      poly({{0, -.86f}, {.98f, .74f}, {-.98f, .74f}});
+      break;
+    case 20:
+      poly({{-1.05f, .68f}, {-.40f, -.42f}, {-.14f, -.04f}, {.24f, -.80f}, {1.05f, .68f}});
+      break;
+    case 21:
+      poly({{-.24f, -.02f}, {.24f, -.02f}, {.10f, .96f}, {-.10f, .96f}});
+      poly({{-.30f, -.12f}, {-.34f, -.46f}, {-.10f, -.62f}, {.04f, -.98f}, {.30f, -.56f}, {.34f, -.30f}, {.28f, -.12f}});
+      break;
+    case 22:
+      poly({{0, -.98f},     {.20f, -.60f},  {.42f, -.70f},  {.34f, -.24f},  {.62f, -.46f}, {.70f, -.28f},
+            {.98f, -.30f},  {.86f, .02f},   {.96f, .10f},   {.46f, .50f},   {.06f, .44f},  {.06f, .98f},
+            {-.06f, .98f},  {-.06f, .44f},  {-.46f, .50f},  {-.96f, .10f},  {-.86f, .02f}, {-.98f, -.30f},
+            {-.70f, -.28f}, {-.62f, -.46f}, {-.34f, -.24f}, {-.42f, -.70f}, {-.20f, -.60f}});
+      break;
+    case 23:
+      st(0, -.80f, .28f), st(0, .80f, .32f), st(-.56f, -.10f, .27f), st(.52f, -.28f, .25f), st(.24f, .22f, .16f);
+      break;
+    case 24:
+      for (int i = 0; i < 8; i++)
+        ln(std::cos(i * .7854f) * .5f, std::sin(i * .7854f) * .5f, std::cos(i * .7854f) * .95f, std::sin(i * .7854f) * .95f,
+           .28f);
+      d->AddCircle(o, .52f * r, e, 26, .32f * r);
+      break;
+    case 25: {
+      d->PathLineTo(P(.60f, .90f));
+      d->PathLineTo(P(-.56f, .06f));
+      d->PathBezierCubicCurveTo(P(-.80f, -.40f), P(-.50f, -.96f), P(-.20f, -.80f), 10);
+      d->PathBezierCubicCurveTo(P(.10f, -.60f), P(.30f, -.40f), P(.66f, -.66f), 10);
+      d->PathLineTo(P(.60f, .90f));
+      d->PathStroke(e, 0, .16f * r);
+      for (int i = 0; i < 5; i++)
+        ln(-.32f + i * .19f, -.62f + i * .06f + (i > 2) * .02f, -.32f + i * .19f, .20f + i * .14f, .05f);
+      break;
+    }
+    case 26:
+      for (int i = 0; i < 3; i++) {
+        float t = i * 2.0944f - 1.5708f, x = std::cos(t) * .46f, y = std::sin(t) * .46f;
+        for (int j = 0; j < 16; j++) {
+          float u = j / 15.f * 7.4f, q = .08f + u * .052f;
+          d->PathLineTo(P(x + std::cos(u + t) * q, y + std::sin(u + t) * q));
+        }
+        d->PathStroke(e, 0, .13f * r);
+      }
+      break;
+  }
+}
 void drawFlag(ImDrawList* d, ImVec2 p, float w, float h, const Flag& f) {
   auto C = [&](const float* c) { return ImGui::ColorConvertFloat4ToU32({c[0], c[1], c[2], 1}); };
   ImU32 a = C(f.c[0]), b = C(f.c[1]), c = C(f.c[2]), e = C(f.ec);
@@ -70,11 +231,92 @@ void drawFlag(ImDrawList* d, ImVec2 p, float w, float h, const Flag& f) {
       R(0, 0, 1, 1, a);
       R(0, .28f, 1, .72f, b);
       break;
+    case 7:
+      R(0, 0, 1, .5f, a);
+      R(0, .5f, 1, 1, b);
+      break;
+    case 8:
+      R(0, 0, .5f, 1, a);
+      R(.5f, 0, 1, 1, b);
+      break;
+    case 9:
+      R(0, 0, .5f, .5f, a);
+      R(.5f, 0, 1, .5f, b);
+      R(0, .5f, .5f, 1, b);
+      R(.5f, .5f, 1, 1, a);
+      break;
+    case 10:
+      for (int i = 0; i < 9; i++) R(0, i / 9.f, 1, (i + 1) / 9.f, i & 1 ? b : a);
+      R(0, 0, .44f, 5 / 9.f, c);
+      break;
+    case 11:
+      R(0, 0, 1, 1, a);
+      d->PushClipRect(p, {p.x + w, p.y + h}, true);
+      d->AddLine(P(-.05f, -.05f), P(1.05f, 1.05f), b, h * .19f);
+      d->AddLine(P(-.05f, 1.05f), P(1.05f, -.05f), b, h * .19f);
+      d->PopClipRect();
+      break;
+    case 12:
+      R(0, 0, 1, 1, a);
+      d->AddTriangleFilled(P(0, 1), P(1, 0), P(1, 1), b);
+      break;
+    case 13:
+      R(0, 0, 1, 1, b);
+      R(.09f, .13f, .91f, .87f, a);
+      break;
+    case 14:
+      R(0, 0, 1, 1, a);
+      R(.5f - .1f * h / w, 0, .5f + .1f * h / w, 1, b);
+      R(0, .4f, 1, .6f, b);
+      break;
+    case 15:
+      R(0, 0, 1, 1, a);
+      d->PushClipRect(p, {p.x + w, p.y + h}, true);
+      for (int i = 0; i < 16; i += 2) {
+        float t = i * .3927f, q = w;
+        d->AddTriangleFilled(P(.5f, .5f), {p.x + w * .5f + std::cos(t - .196f) * q, p.y + h * .5f + std::sin(t - .196f) * q},
+                             {p.x + w * .5f + std::cos(t + .196f) * q, p.y + h * .5f + std::sin(t + .196f) * q}, b);
+      }
+      d->PopClipRect();
+      break;
+    case 16:
+      R(0, 0, 1, 1, a);
+      d->AddQuadFilled(P(.5f, .08f), P(.93f, .5f), P(.5f, .92f), P(.07f, .5f), b);
+      d->AddCircleFilled(P(.5f, .5f), h * .25f, c, 28);
+      break;
+    case 17:
+      R(0, 0, 1, .5f, b);
+      R(0, .5f, 1, 1, c);
+      R(0, 0, .34f, 1, a);
+      break;
+    case 18:
+      for (int i = 0; i < 5; i++) R(0, i / 5.f, 1, (i + 1) / 5.f, i & 1 ? b : a);
+      d->AddTriangleFilled(P(0, 0), P(.52f, .5f), P(0, 1), c);
+      break;
+    case 19:
+      R(0, 0, 1, 1, a);
+      R(0, .22f, 1, .78f, b);
+      R(0, .29f, 1, .71f, c);
+      break;
+    case 20:
+      R(0, 0, 1, 1, a);
+      R(0, 0, .5f, .54f, b);
+      break;
     default:
       R(0, 0, 1, 1, a);
   }
-  ImVec2 o = P(f.layout == 2 ? .15f : f.layout == 3 ? .3f + .1f * h / w : .5f, .5f);
-  float r = h * (f.layout == 0 || f.layout == 2 ? .15f : .24f);
+  int Y = f.layout;
+  ImVec2 o = P(Y == 2 || Y == 18 ? .16f
+               : Y == 3          ? .3f + .1f * h / w
+               : Y == 10         ? .22f
+               : Y == 17         ? .17f
+               : Y == 20         ? .25f
+                                 : .5f,
+               Y == 10 || Y == 20 ? .27f : .5f);
+  float r = h * (Y == 0 || Y == 2 || Y == 18 || Y == 14                ? .15f
+                 : Y == 10 || Y == 20 || Y == 16 || Y == 17 || Y == 19 ? .17f
+                                                                       : .24f);
+  if (Y == 17 && f.emblem == 4) r *= .55f;
   auto star = [&](ImVec2 q, float s, ImU32 k, float rot = 0) {
     ImVec2 v[10];
     for (int i = 0; i < 10; i++) {
@@ -117,6 +359,8 @@ void drawFlag(ImDrawList* d, ImVec2 p, float w, float h, const Flag& f) {
       d->AddCircleFilled(o, r * .75f, e, 24);
       break;
     }
+    default:
+      if (f.emblem > 6) emblem(d, o, r * 1.25f, e, f.emblem);
   }
 }
 

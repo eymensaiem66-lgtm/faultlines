@@ -1,0 +1,141 @@
+# What each country is unusually good at making, as a multiple of what a country of its size and wealth would normally make.
+# Rough figures for the present day, set by hand. Goods not listed follow income and size. Oil comes from the map.
+# goods CODE good=multiple ...      power CODE coal= gas= oil= nuclear= hydro= wind= solar= (percent of electricity)
+goods USA crops=2.2 livestock=1.5 crude=1 gas=3 coal=1 fuel=1.6 chemicals=1.4 medicine=1.7 chips=1.6 planes=3 weapons=3 software=2.6 banking=2.2 cars=1 machinery=.8 clothing=.25 timber=1.6 cotton=2.5 plastics=1.4 gold=1
+goods CHN coal=6 steel=5 iron=2 rare=12 metals=4 cement=4 chemicals=2.4 plastics=2.4 clothing=4 furniture=4 electronics=5 chips=1 cars=2.2 machinery=2.6 crops=1.5 fertiliser=2 paper=1.8 fish=2 cotton=2 crude=.7 software=.8 banking=.7 planes=.6 gold=1 tourism=.5
+goods JPN cars=3.2 machinery=2.6 electronics=1.6 chips=2 steel=1.7 planes=1 coal=0 crude=0 gas=0 iron=0 crops=.3 fish=1.5 rare=0 chemicals=1.3
+goods DEU cars=3.4 machinery=3 chemicals=2 medicine=2 steel=1 coal=.8 planes=1.8 weapons=1 crude=.05 gas=.1 crops=.7 electronics=1 plastics=1.4
+goods IND crops=1.8 livestock=1.2 cotton=5 clothing=2.4 medicine=2.6 software=3.2 coal=4 iron=2 steel=2.2 fuel=2 cement=2 gold=1 rare=.4 cars=1.2 fertiliser=1.5
+goods GBR banking=4 software=1.5 medicine=1.4 planes=1.6 weapons=1.4 crude=1 gas=.8 cars=.8 drinks=1.6 crops=.6 coal=.05 steel=.4
+goods FRA planes=3.4 weapons=2 drinks=2.4 crops=1.4 medicine=1.3 tourism=2.4 clothing=1 banking=1.2 cars=1 crude=.05 gas=0 coal=0
+goods ITA clothing=2.4 furniture=2 machinery=2 food=1.6 drinks=1.6 tourism=2.2 cars=.9 medicine=1.4 crude=.2
+goods BRA crops=5 livestock=4 iron=9 timber=3 cotton=5 crude=1.4 food=2.4 paper=3 gold=2 planes=1 metals=1.3
+goods RUS crude=1 gas=8 coal=3 fertiliser=5 metals=3 steel=2.4 iron=2 timber=5 crops=3 weapons=3 gold=4 fuel=2.4 cars=.4 electronics=.3 clothing=.3 rare=.5
+goods CAN crude=1 gas=2.4 timber=6 crops=2.6 fertiliser=5 metals=2.4 gold=3 paper=2.4 cars=1.2 iron=1.4
+goods KOR chips=9 electronics=2.4 cars=3 planes=3 steel=2.4 chemicals=1.6 plastics=2.4 fuel=2 weapons=1.4 crude=0 gas=0 coal=0 crops=.3
+goods AUS iron=22 coal=14 gas=5 gold=7 metals=2 ore=4 crops=2 livestock=3 rare=5 cars=.05 electronics=.1 cotton=2 chips=0
+goods ESP food=2 drinks=1.8 cars=2 tourism=3.4 crops=1.4 fish=1.6 crude=.02
+goods MEX cars=4 electronics=2.4 crude=1 drinks=2.4 machinery=1.2 crops=1.2 metals=1 gold=2
+goods IDN coal=12 metals=5 ore=3 crops=2 fish=4 clothing=1.6 paper=2 timber=2 gas=1.6 gold=2 iron=.5
+goods TUR clothing=3 cars=1.4 steel=2 food=1.4 furniture=1.4 cement=2 tourism=2.4 weapons=1.4 cotton=2 crude=.4
+goods NLD chips=5 machinery=1.4 chemicals=2 fuel=2 food=2.4 livestock=1.6 crops=1.2 gas=1 banking=1.4
+goods SAU crude=1 gas=2 fuel=2 chemicals=2.4 plastics=4 fertiliser=2 crops=.2 cars=0 electronics=0 clothing=.1 tourism=2 machinery=.1
+goods CHE medicine=9 banking=5 machinery=2 gold=3 chemicals=1.6 crude=0 crops=.3
+goods POL furniture=3 food=1.6 cars=1.6 coal=2 machinery=1.2 crops=1.2
+goods SWE cars=1.8 machinery=2 paper=5 timber=4 iron=3 weapons=2 medicine=1.6 software=1.6
+goods BEL medicine=5 chemicals=3 fuel=1.6 steel=1.4 food=1.4
+goods ARG crops=8 livestock=5 food=2.4 gas=2 drinks=1.6
+goods NOR crude=1 gas=16 fish=9 metals=2 crops=.2 clothing=.05 cars=0
+goods AUT machinery=2 steel=1.6 tourism=2.4 paper=1.6
+goods IRL medicine=14 software=8 chips=3 livestock=3 food=2 banking=2 coal=0 crude=0 steel=0 cars=0
+goods ISR chips=3 software=4 weapons=5 medicine=1.6 gas=1.4 crops=.4 crude=0
+goods ARE crude=1 gas=2 metals=4 gold=4 banking=1.6 tourism=3 crops=.1 fuel=1.6
+goods DNK medicine=9 food=2 livestock=2 fish=2 machinery=1.4
+goods SGP chips=9 fuel=5 banking=6 chemicals=3 electronics=2 crops=0 livestock=0 crude=0 timber=0 iron=0 coal=0 housing=1
+goods MYS chips=9 electronics=3 plastics=2 crops=1.6 gas=3 fuel=1.6 timber=1.4
+goods TWN chips=26 electronics=4 plastics=2 machinery=1.4 steel=1.2 crude=0 coal=0 iron=0 crops=.2
+goods VNM clothing=9 electronics=7 furniture=6 fish=6 crops=2 chips=1
+goods THA cars=4 food=2.4 electronics=2 crops=2 tourism=4 plastics=1.6 fish=1.6
+goods PHL chips=5 software=2 electronics=1.6 fish=2 crops=1.2 metals=1
+goods BGD clothing=22 crops=1.4 fish=2 medicine=1 crude=0 iron=0
+goods PAK clothing=9 cotton=10 crops=1.8 livestock=2 cement=1.6
+goods LKA clothing=8 crops=2 tourism=2
+goods KHM clothing=16 crops=1.6 tourism=2
+goods MMR clothing=5 rare=14 gas=3 crops=2 timber=3 gold=2
+goods ZAF gold=9 metals=8 ore=6 coal=8 iron=7 cars=1.8 crops=1 drinks=1.4
+goods COD ore=40 metals=6 gold=5 crops=1.2
+goods ZMB ore=30 metals=14
+goods CHL ore=45 metals=10 crops=1.6 drinks=2.4 fish=4 paper=3 timber=2
+goods PER ore=26 metals=5 gold=9 crops=1.6 fish=6
+goods BOL gas=5 gold=9 ore=6
+goods COL crude=1 coal=8 crops=1.6 gold=3 drinks=1
+goods VEN crude=1 fuel=1.6 gas=1
+goods ECU crude=1 fish=10 crops=3
+goods UKR crops=11 steel=2.4 iron=7 food=2.4 weapons=2 coal=1.6 fertiliser=1
+goods KAZ crude=1 crops=1.4 metals=3 ore=4 coal=4 gas=1.4
+goods UZB gold=9 cotton=14 gas=5 clothing=2
+goods TKM gas=26 cotton=9 crude=1
+goods AZE crude=1 gas=6
+goods IRN crude=1 gas=8 chemicals=2 plastics=2.4 steel=2 fertiliser=2 cars=1.4 weapons=1.4
+goods IRQ crude=1 gas=1 fuel=1.2 crops=.6
+goods KWT crude=1 fuel=2.4 crops=0
+goods QAT gas=60 crude=1 fertiliser=5 metals=2 crops=0
+goods OMN crude=1 gas=5 metals=1.4
+goods BHR metals=9 crude=1 fuel=3 banking=3
+goods DZA gas=12 crude=1 fertiliser=2
+goods LBY crude=1 gas=3 crops=.3
+goods EGY gas=3 fertiliser=4 cotton=3 clothing=1.6 tourism=3 cement=2
+goods MAR fertiliser=16 clothing=3 cars=2.4 fish=5 tourism=3 crops=1.4
+goods TUN clothing=4 tourism=3 fertiliser=3
+goods NGA crude=1 gas=5 crops=2 drinks=1 software=.6
+goods AGO crude=1 gold=4 gas=1.6
+goods GHA gold=22 crops=3 crude=1
+goods CIV crops=9 gold=4 timber=2
+goods ETH crops=3 livestock=4 gold=3
+goods KEN crops=3 tourism=3 livestock=2
+goods GIN ore=30 gold=16
+goods NAM gold=9 fish=9 ore=4
+goods BWA gold=40 livestock=2
+goods MNG ore=40 coal=26 gold=14 livestock=6
+goods PNG gold=20 gas=16 timber=5
+goods NZL livestock=16 food=4 timber=4 fish=3 tourism=2.4 crops=1.4
+goods FIN paper=9 timber=5 machinery=1.6 electronics=1
+goods CZE cars=5 machinery=2.4 weapons=1.6
+goods SVK cars=9 steel=2.4
+goods HUN cars=4 electronics=2 medicine=1.6
+goods ROU cars=2 crops=2 furniture=1.4 gas=1
+goods GRC tourism=7 fuel=3 fish=1.6 crude=0
+goods PRT clothing=2 tourism=4 paper=3 cars=1.4
+goods CUB tourism=4 drinks=3 metals=3 medicine=1
+goods PRK coal=9 weapons=5 iron=2 rare=1
+goods GUY crude=1 gold=9
+goods CYP tourism=5 banking=4
+goods LUX banking=16 steel=1.6
+goods ISL metals=16 fish=20 tourism=4
+goods MDV tourism=30 fish=9
+goods BHS tourism=20 banking=6
+goods MUS tourism=9 clothing=3 banking=2
+goods JAM tourism=9 ore=6
+goods HRV tourism=7
+power USA gas=42 nuclear=18 coal=15 wind=11 solar=7 hydro=6 oil=1
+power CHN coal=57 hydro=14 wind=11 solar=10 nuclear=5 gas=3
+power FRA nuclear=67 hydro=13 wind=9 gas=6 solar=5
+power DEU wind=29 solar=16 coal=22 gas=16 hydro=17
+power IND coal=73 solar=8 hydro=8 wind=5 gas=3 nuclear=3
+power RUS gas=45 nuclear=19 hydro=18 coal=17 wind=1
+power JPN gas=32 coal=28 solar=11 nuclear=10 hydro=13 oil=6
+power GBR gas=31 wind=31 nuclear=15 solar=6 hydro=17
+power IRL gas=45 wind=36 coal=3 solar=4 oil=4 hydro=8
+power BRA hydro=57 wind=15 solar=10 gas=10 nuclear=2 coal=4 oil=2
+power CAN hydro=58 nuclear=14 gas=14 wind=8 coal=4 solar=2
+power NOR hydro=89 wind=10 gas=1
+power SWE hydro=40 nuclear=30 wind=25 solar=5
+power ISL hydro=100
+power KOR coal=30 nuclear=31 gas=28 solar=8 wind=3
+power TWN gas=42 coal=39 solar=6 wind=5 nuclear=4 oil=4
+power POL coal=55 wind=15 solar=11 gas=13 hydro=6
+power UKR nuclear=54 coal=18 hydro=10 gas=10 solar=8
+power ESP wind=23 nuclear=19 solar=21 gas=18 hydro=17 coal=2
+power ITA gas=44 hydro=20 solar=15 wind=9 coal=4 oil=8
+power ZAF coal=82 nuclear=4 solar=8 wind=5 hydro=1
+power AUS coal=45 solar=19 wind=13 gas=17 hydro=6
+power SAU gas=62 oil=36 solar=2
+power IRN gas=80 oil=11 hydro=6 nuclear=2 solar=1
+power IRQ gas=50 oil=47 hydro=3
+power KWT gas=60 oil=40
+power EGY gas=79 hydro=7 oil=7 wind=4 solar=3
+power PRY hydro=100
+power ETH hydro=96 wind=4
+power COD hydro=99 oil=1
+power PAK gas=30 hydro=27 nuclear=17 coal=16 solar=6 oil=4
+power BGD gas=60 coal=25 oil=13 solar=2
+power VNM coal=50 hydro=28 gas=8 solar=10 wind=4
+power IDN coal=62 gas=17 hydro=15 oil=6
+power LBN oil=70 solar=25 hydro=5
+power CHE hydro=57 nuclear=33 solar=10
+power SVK nuclear=62 hydro=17 gas=10 coal=6 solar=5
+power BEL nuclear=41 gas=20 wind=20 solar=13 hydro=6
+power FIN nuclear=40 wind=25 hydro=30 coal=5
+power BGR nuclear=41 coal=30 hydro=10 solar=15 gas=4
+power HUN nuclear=45 gas=20 solar=24 coal=6 hydro=5
+power CZE nuclear=40 coal=38 gas=6 hydro=10 solar=6

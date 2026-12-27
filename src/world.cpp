@@ -18,7 +18,8 @@ const EqDef EQ[EQN] = {{"Rifles", .02f, .004f, .004f, 0, "Every battalion"},
                        {"Warships", 60, 9, 12, .5f, "Sea control"},
                        {"Rockets", .10f, .02f, .02f, 0, "Rocket salvos you aim yourself"},
                        {"Attack drones", .35f, .03f, .08f, 0, "Cheap long range strikes"},
-                       {"Ballistic missiles", 2.6f, .25f, 1.0f, .02f, "Long range strikes that are hard to stop"}};
+                       {"Ballistic missiles", 2.6f, .25f, 1.0f, .02f, "Long range strikes that are hard to stop"},
+                       {"Nuclear warheads", 70, 4, 9, 0, "Ends wars. Sometimes ends more than that"}};
 //                                      atk  def  km/h width men   rifles shells trucks afv tanks guns aa drones
 const BnDef BN[BNN] = {{"Infantry", "Inf", 5, 9, 4.2f, 1, 700, {600, 6, 6, 0, 0, 0, 0, 2}},
                        {"Motor infantry", "Mot", 6, 8, 9, 1, 700, {600, 7, 60, 0, 0, 0, 0, 3}},
@@ -101,7 +102,7 @@ int year() {
   return ky = y;
 }
 bool eqOK(int e) {
-  static const int from[EQN] = {0, 0, 0, 1914, 1917, 0, 1928, 2006, 1910, 1915, 1980, 0, 1941, 2014, 1944};
+  static const int from[EQN] = {0, 0, 0, 1914, 1917, 0, 1928, 2006, 1910, 1915, 1980, 0, 1941, 2014, 1944, 1945};
   return year() >= from[e];
 }
 bool bnOK(int b) {
