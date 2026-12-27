@@ -23,6 +23,7 @@ static bool openEdge(int n, int e) {
   }
   return true;
 }
+static const vector<uint8_t>* shutNow;
 static void flood(int n, const vector<std::pair<float, int>>& src, vector<float>& c, vector<int>& f, vector<int>& fe, bool sea,
                   float cap) {
   c.assign(W.NN, 1e9f);
@@ -41,7 +42,7 @@ static void flood(int n, const vector<std::pair<float, int>>& src, vector<float>
       auto& e = W.edge[a.e];
       float w;
       if (e.sea) {
-        if (!sea) continue;
+        if (!sea || (*shutNow)[std::max(u, a.to)]) continue;
         w = e.km * .1f + (u < W.NT || a.to < W.NT ? 230 : 0);
       } else
         w = e.km * (e.rail ? .34f : e.lvl == 2 ? .8f : e.lvl ? 1 : 3) * hu * (1 + W.town[a.to].rough * .4f);
@@ -56,10 +57,8 @@ static void flood(int n, const vector<std::pair<float, int>>& src, vector<float>
 }
 void supplyNet(int n) {
   auto& N = G.nat[n];
-  float me = N.navy, en = 0;
-  for (int j = 0; j < (int)G.nat.size(); j++)
-    if (atWar(n, j)) en += G.nat[j].navy;
-  bool sea = me * 1.6f + 1 >= en;
+  bool sea = true;
+  shutNow = &seaShut(n);
   vector<std::pair<float, int>> A, B;
   bool any = false;
   for (int t = 0; t < W.NT; t++) {
@@ -204,6 +203,11 @@ void logistics() {
       }
     }
     if (c.dead) continue;
+    if (c.e >= 0 && W.edge[c.e].sea && G.tick % 3 == 0 && seaShut(c.nat)[std::max(W.edge[c.e].a, W.edge[c.e].b)] && rnd() < .5f) {
+      c.dead = true;
+      if (c.nat == G.player && rnd() < .3f) say("A supply ship was sunk", 2, c.p, {c.nat});
+      continue;
+    }
     if (c.e >= 0) {
       auto& e = W.edge[c.e];
       bool f = e.a == c.a;
@@ -416,6 +420,10 @@ void airWar() {
           }
         }
       }
+      if (f.manual)
+        if (float k = hitShips(f.nat, f.to, 2, 1.1f * pw); k > .4f && (f.nat == G.player || foe == G.player))
+          say("Bombers hit " + std::to_string(std::max(1, (int)std::lround(k))) + " warships", f.nat == G.player ? 1 : 2, f.to,
+              {f.nat, foe});
       for (auto& u : G.units)
         if (!u.dead && atWar(f.nat, u.nat) && len(u.p - f.to) < (f.mission == M_CAS || f.manual ? 1.1f : .7f)) {
           float k = f.mission == M_CAS || f.aim == 100 ? 1.2f : f.manual ? .8f : .5f;
@@ -573,6 +581,11 @@ void economy() {
     }
   vector<int> sq(N);
   for (auto& s : G.squads) sq[s.nat]++;
+  static vector<uint8_t> mk1;  // who shares a trade bloc
+  mk1.assign(MAXN * MAXN, 0);
+  for (auto& b : G.tblocs)
+    for (int x : b.m)
+      for (int y : b.m) mk1[x * MAXN + y] = x != y;
   for (int n = 0; n < N; n++) {
     auto& c = G.nat[n];
     if (!c.alive) continue;
@@ -589,14 +602,10 @@ void economy() {
     c.gdp = c.gdp0 * std::max(.02f, base / std::max(.001f, c.start)) + (c.kind ? .5f : 0);
     float tr = 0;
     for (int j = 0; j < N; j++)
-      if (G.trade[n * MAXN + j] && G.nat[j].alive) tr += std::min(.05f * base, .035f * std::sqrt(base * std::max(.01f, mo[j])));
-    tr = std::min(tr, base * .3f);
-    if (inWar(n)) {
-      float en = 0;
-      for (int j = 0; j < N; j++)
-        if (atWar(n, j)) en += G.nat[j].navy;
-      if (en > c.navy * 1.5f + 3) tr *= .4f;
-    }
+      if (int k = mk1[n * MAXN + j] * 5 + G.trade[n * MAXN + j] * 4; k && G.nat[j].alive && !atWar(n, j))
+        tr += std::min(.05f * base, .035f * std::sqrt(base * std::max(.01f, mo[j]))) * std::min(5, k) / 4.f;
+    tr = std::min(tr, base * .32f);
+    tr *= 1 - .7f * c.block;
     c.parts[0] = base * .45f * c.tax[0] / .3f;
     c.parts[1] = base * .35f * c.tax[1] / .2f;
     c.parts[2] = (base * .2f + tr) * c.tax[2] / .1f;
@@ -863,7 +872,11 @@ void unrest() {  // weekly: anger in the towns, and what grows out of it
     auto& c = G.nat[s.hold];
     float g = .02f + (t * 7919 % 101) * .0016f + (W.town[t].money < W.town[t].pop * .02f ? .06f : 0) +
               (s.core != s.hold && s.core < N ? .35f + (c.pol[7] * .15f) : 0) + std::max(0.f, 54 - c.stab) * .012f -
-              (c.pol[1] * .06f) + (s.legal != s.hold ? .15f : 0);
+              (c.pol[1] * .06f) + (s.legal != s.hold ? .15f : 0) +
+              (townFaith(t) != nationFaith(s.hold) ? (c.pol[4] == 2 ? .11f
+                                                      : c.pol[7]    ? .06f
+                                                                    : .02f)
+                                                   : 0);
     s.unrest = clampv(s.unrest + (g - s.unrest) * .06f, 0.f, 1.f);
   }
   // people join a rising on their own while it is alive and holds ground

@@ -16,4 +16,5 @@ void focus(V2 p, float z);
 void open(const string& window);
 void started();
 void afterTicks();
+void showLayer(int l);
 }  // namespace ui

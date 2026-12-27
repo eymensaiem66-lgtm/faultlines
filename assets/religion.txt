@@ -1,0 +1,135 @@
+# What most people in each place follow. Rough on purpose: it marks the largest group, not everyone who lives there.
+# country FAITH CODES...            the whole country
+# area FAITH lon lat degrees CODES  towns of those countries within that many degrees; later lines win
+# Faiths: catholic protestant orthodox sunni shia ibadi jewish hindu sikh buddhist folk none
+
+country catholic   FRA ITA ESP PRT IRL BEL LUX AUT POL SVK HUN SVN HRV LTU MLT MEX GTM SLV HND NIC CRI PAN CUB DOM HTI COL VEN ECU PER BOL PRY ARG URY CHL BRA PHL TLS AGO COG COD GAB GNQ CMR CAF RWA BDI CPV STP SYC MDG LIE AND SMR MCO UGA
+country protestant USA GBR DNK NOR SWE FIN ISL CHE AUS NZL CAN ZAF NAM BWA SWZ LSO ZMB ZWE MWI KEN GHA LBR JAM BHS BRB TTO GUY SUR BLZ PNG FJI SLB VUT DEU LVA NGA TZA SDS MOZ TGO BEN
+country orthodox   RUS UKR BLR MDA ROU BGR SRB GRC CYP MKD MNE GEO ARM ETH ERI BIH
+country sunni      TUR SYR JOR EGY LBY TUN DZA MAR SAH SDN SAU KWT QAT ARE YEM PSX AFG PAK BGD MDV UZB TKM KGZ TJK KAZ IDN MYS BRN ALB KOS SOM DJI COM MRT SEN GMB MLI NER TCD GIN SLE BFA GNB CIV LBN
+country shia       IRN IRQ BHR AZE
+country ibadi      OMN
+country jewish     ISR
+country hindu      IND NPL MUS
+country buddhist   THA MMR KHM LAO LKA BTN MNG SGP
+country folk       CHN TWN VNM
+country none       CZE EST NLD KOR PRK JPN GDR
+country catholic   AUH TCH
+
+# Europe
+area catholic  -6.6 54.4 0.55 GBR
+area catholic  11.8 48.6 2.3 DEU AUH
+area catholic  7.0 50.4 1.1 DEU
+area catholic  8.4 49.0 0.7 DEU
+area none      12.6 52.4 2.6 DEU
+area none      11.6 51.0 1.0 DEU
+area catholic  6.0 51.2 0.7 NLD
+area protestant 23.5 57.0 1.2 LVA
+area catholic  27.0 56.3 1.0 LVA
+area catholic  8.6 46.4 0.8 CHE
+area catholic  7.0 46.5 0.6 CHE
+area catholic  24.2 49.5 1.5 UKR
+area sunni     18.4 44.1 0.75 BIH
+area sunni     15.9 44.95 0.45 BIH
+area catholic  17.6 43.4 0.5 BIH
+area sunni     20.6 42.0 0.5 MKD
+area sunni     25.6 41.6 0.5 BGR
+area sunni     33.5 35.35 0.6 CYP
+area orthodox  20.0 40.1 0.45 ALB
+
+# Russia and the Caucasus
+area sunni     45.7 43.1 2.0 RUS
+area sunni     47.3 42.4 2.0 RUS
+area sunni     50.0 55.4 2.2 RUS
+area sunni     56.5 54.2 2.4 RUS
+area buddhist  45.0 46.3 1.6 RUS
+area buddhist  109.0 52.0 3.5 RUS
+area buddhist  94.5 51.6 3.0 RUS
+area sunni     41.8 41.65 0.5 GEO
+area orthodox  46.6 39.85 0.35 AZE
+area orthodox  63.5 53.0 2.6 KAZ
+area orthodox  69.5 54.5 2.2 KAZ
+
+# Middle East
+area shia      44.2 16.0 1.7 YEM
+area shia      43.7 17.4 0.7 YEM SAU
+area shia      49.8 26.5 0.8 SAU
+area sunni     42.0 33.6 2.3 IRQ
+area sunni     43.6 35.6 1.8 IRQ
+area sunni     44.5 36.3 1.6 IRQ
+area shia      45.7 32.0 1.6 IRQ
+area sunni     46.6 35.4 1.1 IRN
+area sunni     61.0 27.3 2.6 IRN
+area sunni     55.0 37.3 0.9 IRN
+area shia      36.0 35.2 0.55 SYR
+area shia      35.35 33.3 0.42 LBN
+area shia      36.2 34.05 0.5 LBN
+area catholic  35.75 34.1 0.4 LBN
+area shia      67.2 34.0 1.6 AFG
+area sunni     35.3 32.9 0.25 ISR
+area sunni     34.9 31.2 0.25 ISR
+
+# South and South-East Asia
+area sunni     74.6 34.1 1.2 IND
+area buddhist  77.6 34.2 1.4 IND
+area sikh      75.3 31.0 1.15 IND
+area catholic  93.5 25.2 0.8 IND
+area protestant 94.0 26.0 1.2 IND
+area protestant 91.6 25.5 0.8 IND
+area protestant 92.8 23.3 0.8 IND
+area shia      74.5 35.9 1.2 PAK IND
+area hindu     69.8 24.8 0.7 PAK
+area hindu     80.2 9.2 0.9 LKA
+area sunni     101.2 6.4 0.8 THA
+area sunni     92.7 20.9 0.5 MMR
+area protestant 97.4 25.6 1.5 MMR
+area protestant 93.5 22.6 0.9 MMR
+area hindu     115.1 -8.4 0.6 IDN
+area catholic  122.0 -8.7 2.4 IDN
+area protestant 138.0 -3.6 6.5 IDN
+area protestant 124.8 1.2 0.9 IDN
+area protestant 98.9 2.4 0.7 IDN
+area protestant 114.0 2.5 2.0 MYS
+area sunni     124.3 7.3 0.9 PHL
+area sunni     120.9 5.9 1.0 PHL
+area protestant 122.0 47.0 0.1 CHN
+area buddhist  90.5 31.0 8.5 CHN
+area buddhist  99.0 32.5 4.2 CHN
+area buddhist  81.0 31.8 3.2 CHN
+area sunni     83.0 41.0 9.0 CHN
+area sunni     106.0 37.3 1.4 CHN
+area none      126.0 45.5 6.0 CHN
+
+# Africa
+area sunni     8.5 12.0 4.2 NGA
+area sunni     12.8 11.6 2.6 NGA
+area sunni     4.6 12.0 2.2 NGA
+area sunni     4.4 9.6 1.4 NGA
+area catholic  7.2 5.6 1.2 NGA
+area sunni     14.3 11.0 2.2 CMR
+area sunni     40.5 0.8 1.9 KEN
+area sunni     39.4 -5.8 1.4 TZA
+area sunni     39.8 -14.0 2.4 MOZ
+area sunni     43.0 7.0 3.4 ETH
+area sunni     41.0 11.5 1.6 ETH
+area sunni     38.0 15.8 1.0 ERI
+area protestant 36.5 8.2 1.5 ETH
+area protestant 16.5 9.0 1.5 TCD
+area catholic  -4.5 6.0 1.8 CIV
+area sunni     -0.9 9.9 1.3 GHA
+area sunni     2.6 11.0 1.2 BEN
+area catholic  -5.8 6.9 0.2 LBR
+area catholic  49.5 -14.5 0.2 MDG
+
+# The Americas
+area catholic  -71.4 42.4 2.1 USA
+area catholic  -74.4 41.2 1.6 USA
+area catholic  -87.8 42.2 1.2 USA
+area catholic  -118.5 34.6 4.0 USA
+area catholic  -106.0 33.5 3.6 USA
+area catholic  -98.8 27.8 2.6 USA
+area catholic  -80.4 25.9 0.8 USA
+area catholic  -91.6 30.2 1.3 USA
+area catholic  -72.0 48.0 6.5 CAN
+area catholic  -66.0 47.2 1.6 CAN
+area hindu     -61.4 10.4 0.3 TTO

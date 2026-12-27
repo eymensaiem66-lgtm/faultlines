@@ -32,7 +32,7 @@ const BnDef BN[BNN] = {{"Infantry", "Inf", 5, 9, 4.2f, 1, 700, {600, 6, 6, 0, 0,
                        {"Militia", "Mil", 3, 6, 4.2f, 1, 500, {420, 3, 4, 0, 0, 0, 0, 1}}};
 const char* SQK[4] = {"Fighters", "Strike jets", "Helicopters", "Bombers"};
 const float SQRANGE[4] = {900, 1100, 350, 3500};
-const char* IDEO[IDEON] = {"Democracy", "Monarchy", "Socialist", "Nationalist", "Religious", "Military rule", "Anarchist"};
+const char* IDEO[IDEON] = {"Democracy", "Monarchy", "Socialist", "Authoritarian", "Religious", "Military rule", "Anarchist"};
 const char* KIND[3] = {"State", "Uprising", "Militant group"};
 const char* CLS[CLSN] = {"Workers", "Middle class", "Business", "Military", "Farmers", "Clergy"};
 const char* ROLE[6] = {"Prime minister", "Chief of staff", "Finance minister", "Spy chief", "Party boss", "Media tycoon"};

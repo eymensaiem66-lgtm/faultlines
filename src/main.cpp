@@ -51,6 +51,7 @@ int main(int argc, char** argv) {
     fail("Can't load the map. " + err + "\nKeep the assets folder next to the game.");
     return 1;
   }
+  loadLayers(dir + "/assets");
   loadScenarios(dir + "/assets/scenarios");
   glfwSetErrorCallback([](int, const char* e) { fprintf(stderr, "%s\n", e); });
   if (!glfwInit()) {
@@ -95,7 +96,7 @@ int main(int argc, char** argv) {
   ui::cam.y = W.y0 + 560;
   ui::focus({2020, W.y0 + 560}, 2.6f);
   ui::cam.z = 2.6f;
-  if (shot) {
+  if (shot || o.count("play") || o.count("scenario")) {
     if (o.count("play")) {
       newGame(typeIdx(o["play"]), 1);
       ui::started();
@@ -149,6 +150,7 @@ int main(int argc, char** argv) {
     if (o.count("z")) ui::cam.z = (float)atof(o["z"].c_str());
     ui::focus({ui::cam.x, ui::cam.y}, ui::cam.z);
     if (o.count("mode")) ui::style.mode = atoi(o["mode"].c_str());
+    if (o.count("layer")) ui::showLayer(atoi(o["layer"].c_str()));
     string l = o["win"];
     for (size_t i = 0; i < l.size();) {
       size_t j = l.find(',', i);

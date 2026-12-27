@@ -10,6 +10,16 @@ struct Chip {
   float size = 0, org = 0, hp = 0, sup = 1;
   bool sel = false, fight = false;
 };
+struct FleetChip {
+  vector<int> ids;
+  int nat = 0;
+  V2 w, s;
+  float size = 0, ships = 0, org = 0;
+  bool sel = false, fight = false;
+};
+extern vector<FleetChip> fleetChips;
+extern int fleetHover;
+extern std::set<int> selFleet;
 extern vector<Chip> chips;
 extern int chipHover, battleHover, battleSel, airShow, overlay;
 extern std::set<int> sel;

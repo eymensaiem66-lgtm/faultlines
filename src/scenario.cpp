@@ -156,6 +156,7 @@ void scenarioWorld(const Scenario& s) {
   }
   for (int i = 0; i < N0; i++) tg[i] = G.nat[i].gdp0, tp[i] = G.nat[i].pop;
   std::map<int, std::pair<float, float>> want;
+  std::map<int, int> ships;
   std::map<int, string> caps;
   float dg = 1, dp = 1, scale = 1, small = .5f;
   G.brig.assign(MAXN, -1);
@@ -201,7 +202,7 @@ void scenarioWorld(const Scenario& s) {
         else if (k == "air")
           c.seq[1] = (int)f;
         else if (k == "navy")
-          c.navy = f;
+          c.navy = f, ships[n] = 1;
         else if (k == "q")
           c.q = f;
         else if (k == "gdp")
@@ -335,7 +336,11 @@ void scenarioWorld(const Scenario& s) {
     if (!ok && big >= 0) c.cap = big;
     if (G.brig[n] < 0) G.brig[n] = clampv(int(c.seq[0] * 2.2f * small), 2, 14);
     c.seq[0] = std::max(1, int(G.brig[n] / 2.2f));
-    if (!want.count(n)) c.navy *= .4f, c.seq[1] = int(c.seq[1] * (s.y < 1920 ? 0 : s.y < 1946 ? .25f : .5f));
+    if (!ships.count(n))
+      c.navy = s.y < 1950   ? std::min(3.f, c.navy * .2f)
+               : s.y < 1995 ? c.navy * .4f
+                            : c.navy;  // today's fleets are no guide to old ones
+    if (!want.count(n)) c.seq[1] = int(c.seq[1] * (s.y < 1920 ? 0 : s.y < 1946 ? .25f : .5f));
   }
 }
 

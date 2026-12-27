@@ -14,9 +14,10 @@ static const char* FEUD =
     "BOL-CHL:-20 SAU-YEM:-30 ISR-PSX:-60 USA-VEN:-35 USA-CUB:-35 GBR-RUS:-40 MDA-RUS:-30 GEO-RUS:-45 EGY-ETH:-25 ";
 static const char* MONA = "SAU ARE QAT KWT BHR OMN JOR MAR BRN SWZ ";
 static const char* SOCI = "CHN CUB VNM LAO PRK ";
-static const char* JUNT = "MMR MLI BFA NER SDN GIN TCD ";
+static const char* JUNT = "MMR MLI BFA NER SDN MDG GNB ";
 static const char* RELI = "IRN AFG ";
-static const char* NATI = "RUS BLR SYR ERI TKM AZE VEN NIC ";
+static const char* NATI =
+    "RUS BLR SYR ERI TKM AZE VEN NIC EGY DZA KAZ UZB TJK CMR COG GNQ TCD RWA UGA DJI ETH ZWE BDI KHM SDS GIN TGO LBY ";
 static const char* DEMO = "USA CAN GBR FRA DEU ITA ESP JPN KOR AUS ";
 int typeIdx(const string& c) {
   for (size_t i = 0; i < G.nat.size(); i++)
@@ -146,6 +147,7 @@ static void lines(Nation& n, int facs) {
   if (n.want[OWDRONE] > 0) add(OWDRONE, .05f);
   if (n.want[MISSILE] > 0) add(MISSILE, .05f);
   if (n.want[BALLISTIC] > 0) add(BALLISTIC, .05f);
+  if (n.navy >= 6) add(SHIP, .025f);
 }
 static vector<Nation> first;
 const vector<Nation>& modernNations() { return first; }
@@ -387,6 +389,8 @@ void newGame(int player, float aggr, const Scenario* sc) {
     G.log.clear();
     datedEvents();
   }
+  startTradeBlocs();
+  startFleets();
   if (player >= 0) supplyNet(player);
 }
 
@@ -417,6 +421,11 @@ float opinion(int a, int b, vector<Reason>* why) {  // what a thinks of b
     if (std::count(x.m.begin(), x.m.end(), a) && std::count(x.m.begin(), x.m.end(), b)) add("Both in " + x.name, 14);
   (void)common;
   if (G.trade[a * MAXN + b]) add("Trade makes both richer", 9);
+  if (sameMarket(a, b)) add("In the same trade bloc", 6);
+  if (A.ideo == RELIGIOUS && b < (int)G.nat.size()) {
+    bool same = nationFaith(a) == nationFaith(b);
+    add(same ? "Share a faith" : "Follow another faith", same ? 8 : -6);
+  }
   if (A.ideo == B.ideo)
     add(string("Both are ") + (A.ideo == DEMOCRACY ? "democracies" : "the same kind of government"), 7);
   else if ((A.ideo == DEMOCRACY && (B.ideo == JUNTA || B.ideo == NATIONALIST)) ||
@@ -492,6 +501,8 @@ string declareWar(int a, int b, bool quiet) {
   A.claim.erase(b);
   setAlly(a, b, false);
   setTrade(a, b, false);
+  for (int k = (int)G.tblocs.size() - 1; k >= 0; k--)
+    if (has(G.tblocs[k].m, a) && has(G.tblocs[k].m, b)) leaveMarket(a, k, true);
   if (A.lord == b) A.lord = -1;
   if (G.nat[b].lord == a) G.nat[b].lord = -1;
   War w;
@@ -661,6 +672,7 @@ void die(int n) {
     if (G.nat[k].sponsor == n) G.nat[k].sponsor = -1;
   }
   for (auto& b : G.blocs) b.m.erase(std::remove(b.m.begin(), b.m.end(), n), b.m.end());
+  for (auto& b : G.tblocs) b.m.erase(std::remove(b.m.begin(), b.m.end(), n), b.m.end());
   for (size_t i = 0; i < G.wars.size();) {
     auto& w = G.wars[i];
     for (auto* s : {&w.A, &w.B}) s->erase(std::remove(s->begin(), s->end(), n), s->end());
@@ -1503,24 +1515,7 @@ void aiCommand(int n) {
         load[b]++, load[at]--;
     }
   }
-  if (!F.empty() || rnd() > .25f || N.kind) return;
-  float en = 0;
-  for (int j : enemiesOf(n)) en += G.nat[j].navy;
-  if (N.navy + 1 < en * .7f) return;
-  vector<Unit*> go;
-  for (auto* u : all)
-    if (u->mode == ATTACK && u->path.empty() && u->e < 0 && u->a < W.NT && u->org > .8f && u->hp > .75f && go.size() < 6)
-      go.push_back(u);
-  if (go.size() < 2) return;
-  float bs = 1e18f;
-  int b = -1;
-  for (int t = 0; t < W.NT; t++)
-    if (W.link[t].size() && atWar(n, hold(t))) {
-      float s = len(W.node[t] - go[0]->p) * (1 + defs(t) / 60) * (.8f + rnd() * .5f);
-      if (s < bs) bs = s, b = t;
-    }
-  if (b < 0 || (len(W.node[b] - go[0]->p) * W.kmPer(go[0]->p.y) > 2500 && N.navy < 5)) return;
-  for (auto* u : go) orderTown(*u, b);
+  aiLanding(n, all, !F.empty());
 }
 void aiThink(int n) {
   auto& c = G.nat[n];
@@ -1733,6 +1728,7 @@ void daily() {
 void step() {
   G.tick++;
   moveUnits();
+  navyTick();
   fight();
   territory();
   airWar();
@@ -1870,6 +1866,43 @@ struct Ar {
     io(b.name);
     io(b.m);
   }
+  void io(TBloc& b) {
+    io(b.name);
+    io(b.tag);
+    io(b.col);
+    io(b.m);
+  }
+  void io(Fleet& f) {
+    io(f.id);
+    io(f.nat);
+    io(f.no);
+    io(f.name);
+    io(f.ships);
+    io(f.org);
+    io(f.p);
+    io(f.goal);
+    io(f.ang);
+    io(f.path);
+    io(f.moving);
+    io(f.fight);
+    io(f.rest);
+    io(f.job);
+    io(f.target);
+    io(f.home);
+    io(f.escort);
+  }
+  void io(Landing& l) {
+    io(l.id);
+    io(l.nat);
+    io(l.port);
+    io(l.town);
+    io(l.since);
+    io(l.units);
+    io(l.phase);
+    io(l.done);
+    io(l.escort);
+    io(l.told);
+  }
   void io(Nation::Train& t) {
     io(t.t);
     io(t.left);
@@ -1939,6 +1972,8 @@ struct Ar {
     io(n.claim);
     io(n.hist);
     io(n.sit);
+    io(n.block);
+    io(n.shipsLost);
   }
   std::tuple<vector<string>, vector<std::array<float, 5>>, vector<int>> towns;
   void io(Dated& d) {
@@ -1963,6 +1998,9 @@ struct Ar {
     io(g.squads);
     io(g.wars);
     io(g.blocs);
+    io(g.tblocs);
+    io(g.fleets);
+    io(g.landings);
     io(g.hist);
     io(g.ally);
     io(g.trade);
@@ -2017,7 +2055,7 @@ bool saveGame(const string& f) {
   FILE* h = fopen((f + ".tmp").c_str(), "wb");
   if (!h) return false;
   Ar a{h, true};
-  uint32_t v = 0x464C5332;
+  uint32_t v = 0x464C5333;
   a.io(v);
   a.io(G);
   bool ok = a.ok;
@@ -2036,9 +2074,9 @@ bool loadGame(const string& f, string& err) {
   uint32_t v = 0;
   a.io(v);
   Game g;
-  if (v == 0x464C5332) a.io(g);
+  if (v == 0x464C5333) a.io(g);
   fclose(h);
-  if (v != 0x464C5332 || !a.ok || g.ts.size() != (size_t)W.NT) {
+  if (v != 0x464C5333 || !a.ok || g.ts.size() != (size_t)W.NT) {
     err = "That save is from another version or is damaged";
     return false;
   }

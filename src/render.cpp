@@ -21,7 +21,7 @@ static Cam cam;
 static string dir;
 static vector<uint8_t> hd;
 static int hW, hH;
-static GLuint hTex, ovTex, ownTex, lutTex, warTex, gridVao, quadBuf;
+static GLuint hTex, ovTex, ownTex, lutTex, warTex, layTex, gridVao, quadBuf;
 static int gridN;
 struct Prog {
   GLuint p = 0;
@@ -125,7 +125,7 @@ static const char* TV =
     "layout(location=0) in vec2 a;uniform vec4 uR;uniform mat4 uVP;out vec2 w;out float hh;void "
     "main(){w=uR.xy+a*uR.zw;hh=hgt(w);gl_Position=uVP*vec4(w,hh,1.);}";
 static const char* TFS = R"(
-in vec2 w;in float hh;out vec4 o;uniform sampler2D uT,uL,uM;uniform usampler2D uO;uniform vec4 uUV;uniform vec3 uE;uniform float uZ,uTime,uMode,uDim,uBord,uRel;uniform vec2 uG;
+in vec2 w;in float hh;out vec4 o;uniform sampler2D uT,uL,uM,uY;uniform usampler2D uO;uniform vec4 uUV;uniform vec3 uE;uniform float uZ,uTime,uMode,uDim,uBord,uRel;uniform vec2 uG;
 // The control grid is smoothed here: each nearby cell votes, the strongest holder wins, and the gap to the runner-up gives the distance to the line.
 uint A,B;float gap;
 void holder(vec2 p,float st){vec2 g=vec2(p.x,p.y-uW.x)*uG.x/st-.5;ivec2 i=ivec2(floor(g));vec2 f=g-vec2(i);uint id[6]=uint[6](65535u,65535u,65535u,65535u,65535u,65535u);float v[6]=float[6](0.,0.,0.,0.,0.,0.);
@@ -138,9 +138,10 @@ void main(){
  float near=smoothstep(14.,46.,uZ);if(near>0.){float g=fbm(w*9.)-.47,g2=fbm(w*34.+7.)-.47,g3=fbm(w*110.+3.)-.47;float veg=smoothstep(0.,.09,c.g-c.r+.02);c*=1.+near*(1.-water)*(g*(.40+.35*veg)+g2*.40+g3*.30*smoothstep(40.,80.,uZ));}
  c*=mix(1.,lit,uRel);vec3 V=normalize(uE-vec3(w,hh));if(water>.01){vec2 q=w*min(9.,60./uZ+uZ*.05)+uTime*.10;vec3 wn=normalize(vec3((fbm(q)-.47)*.34,(fbm(q+19.)-.47)*.34,1.));float sp=pow(max(dot(reflect(-L,wn),V),0.),36.),fr=pow(1.-max(V.z,0.),3.);c+=water*(vec3(.75,.85,.9)*sp*.10+vec3(.03,.07,.10)*fr);}
  float land=1.-water,lu=dot(c,vec3(.3,.6,.1));vec2 j=(vec2(vn(w*2.1),vn(w*2.1+31.))-.5)*.34+(vec2(vn(w*8.),vn(w*8.+5.))-.5)*.10;holder(w+j,max(1.,floor(uG.x/uZ*.45+.5)));
- if(A!=65535u&&uMode<2.5){vec4 na=lut(A,0),ca=lut(A,1);float k=ca.r*255.;bool war=B!=65535u&&texelFetch(uM,ivec2(int(A),int(B)),0).r>.5;float cl=B!=65535u?abs(lut(B,1).r*255.-k):0.;
+ if(A!=65535u&&(uMode<2.5||uMode>3.5)){vec4 na=lut(A,0),ca=lut(A,1);float k=ca.r*255.;bool war=B!=65535u&&texelFetch(uM,ivec2(int(A),int(B)),0).r>.5;float cl=B!=65535u?abs(lut(B,1).r*255.-k):0.;
   float px=B==65535u?1e3:gap/(length(vec2(dFdx(gap),dFdy(gap)))+1e-5);px=min(px,B==65535u?1e3:gap*uZ*2.2/uG.x*3.);
-  vec3 z;if(uMode>.5&&uMode<1.5){z=mix(c,na.rgb*(.30+1.05*min(lu,.62)),.60);}
+  vec3 z;if(uMode>3.5){vec3 y=lut(A,2).rgb;if(uMode>4.5){vec4 t=texture(uY,vec2((w.x+j.x)/3600.,(w.y+j.y-uW.x)/uW.y));if(t.a>.02)y=t.rgb/t.a;}z=mix(vec3(lu),c,.25)*.55;z=mix(z,y*(.62+.75*min(lu,.6)),.80);}
+  else if(uMode>.5&&uMode<1.5){z=mix(c,na.rgb*(.30+1.05*min(lu,.62)),.60);}
   else if(uMode>1.5){z=mix(vec3(lu*.35+.03),na.rgb,.55);}
   else{vec3 dk=c*vec3(.40,.365,.34)+vec3(.012,.009,.007);z=k<.5?c*vec3(1.08,1.06,1.03):k<1.5?mix(c*vec3(.90,.38,.31),vec3(.38,.075,.06),.32):k<2.5?mix(c*vec3(.45,.60,.85),vec3(.05,.13,.27),.34):k<3.5?mix(c*vec3(.55,.52,.24),vec3(.24,.19,.03),.40):k<4.5?dk:mix(c,na.rgb*(.30+1.05*min(lu,.62)),.34);z=mix(c,z,uDim);}
   c=mix(c,z,land);
@@ -427,6 +428,40 @@ void refreshColours() {
   glBindTexture(GL_TEXTURE_2D, warTex);
   glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MAXN, MAXN, GL_RED, GL_UNSIGNED_BYTE, w);
 }
+
+void setLayer(bool town, const vector<std::array<float, 3>>& col) {
+  auto b = [](float v) { return (uint8_t)(clampv(v, 0.f, 1.f) * 255); };
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  if (!town) {
+    uint8_t d[MAXN * 4] = {};
+    for (size_t i = 0; i < col.size() && i < (size_t)MAXN; i++)
+      for (int k = 0; k < 4; k++) d[i * 4 + k] = k < 3 ? b(col[i][k]) : 255;
+    glBindTexture(GL_TEXTURE_2D, lutTex);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 2, MAXN, 1, GL_RGBA, GL_UNSIGNED_BYTE, d);
+    return;
+  }
+  // one pixel for each 3 by 3 block of ground, plus a margin over the water so coasts keep their colour
+  static vector<uint16_t> who;
+  static int w = 0, h = 0;
+  if (who.empty()) {
+    w = W.W / 3, h = W.H / 3;
+    who.assign(size_t(w) * h, SEA);
+    for (int y = 0; y < h; y++)
+      for (int x = 0; x < w; x++)
+        for (int k = 0; k < 9 && who[size_t(y) * w + x] == SEA; k++) {
+          static const int o[9] = {4, 1, 3, 5, 7, 0, 2, 6, 8};
+          who[size_t(y) * w + x] = W.area[size_t(y * 3 + o[k] / 3) * W.W + x * 3 + o[k] % 3];
+        }
+    glBindTexture(GL_TEXTURE_2D, layTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  }
+  vector<uint32_t> c(col.size());
+  for (size_t i = 0; i < col.size(); i++) c[i] = b(col[i][0]) | b(col[i][1]) << 8 | b(col[i][2]) << 16 | 0xff000000u;
+  vector<uint32_t> px(who.size());
+  for (size_t i = 0; i < who.size(); i++) px[i] = who[i] < c.size() ? c[who[i]] : 0;
+  glBindTexture(GL_TEXTURE_2D, layTex);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+}
 static void syncControl() {
   if (G.own.empty()) return;
   glBindTexture(GL_TEXTURE_2D, ownTex);
@@ -509,7 +544,12 @@ bool init(const string& assets, string& err) {
   ownTex = mkTex(GL_NEAREST);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, W.W, W.H, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, nullptr);
   lutTex = mkTex(GL_NEAREST);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, MAXN, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, MAXN, 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  layTex = mkTex(GL_LINEAR);
+  {
+    const uint8_t z[4] = {};
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, z);
+  }
   warTex = mkTex(GL_NEAREST);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, MAXN, MAXN, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
   while (GLenum e = glGetError()) err = "OpenGL error " + std::to_string(e) + " while making textures";
@@ -568,6 +608,8 @@ void draw(const Cam& c, const MapStyle& s) {
   glUniform1i(ter["uO"], 1);
   bind(2, lutTex);
   glUniform1i(ter["uL"], 2);
+  bind(5, layTex);
+  glUniform1i(ter["uY"], 5);
   bind(4, warTex);
   glUniform1i(ter["uM"], 4);
   glUniform1i(ter["uT"], 0);
@@ -636,7 +678,7 @@ void draw(const Cam& c, const MapStyle& s) {
       L("rail", {.07f, .07f, .08f}, a, 5, {z / 7, .2f, 0, 0});
     }
   }
-  if (s.supply && z > 1.2f) {
+  if (s.supply && z > 1.2f && s.mode < 4) {
     L("sup", {.25f, .65f, 1}, .16f, 6 + std::min(4.f, z * .08f));
     L("sup", {.50f, .80f, 1}, .62f, 1.1f);
     L("sup", {.85f, .96f, 1}, .9f, 1.9f, {z / 30, .22f, .9f, 0});

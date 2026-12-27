@@ -10,9 +10,9 @@ nation RUS - army=130 air=50 navy=8 q=.95 gdp=420 people=175
 nation USA - army=40 air=50 navy=70 q=1.05 gdp=1330 people=147
 nation GBR - army=26 air=20 navy=30 gdp=340 people=120 gov=monarchy
 nation FRA - army=22 air=8 navy=9 gdp=190 people=105
-nation ISR - "cap=Tel Aviv" army=18 air=1 q=1.98 gdp=2 people=.8 color=6fa8dc
+nation ISR - "cap=Tel Aviv" army=18 air=1 q=2.1 navy=3 gdp=2 people=.8 color=6fa8dc
 nation PSX "Palestinian Arabs" cap=Nablus army=6 q=.62 gdp=1 people=1.2 gov=nationalist
-nation EGY "Egypt" army=11 air=4 navy=1 q=.74 gdp=18 people=19 gov=monarchy
+nation EGY "Egypt" army=11 air=4 navy=2 q=.74 gdp=18 people=19 gov=monarchy
 nation JOR "Transjordan" army=6 q=1.12 gdp=.6 people=.45 gov=monarchy
 nation SYR - army=5 air=1 q=.68 gdp=7 people=3.2
 nation LBN - army=2 q=.7 gdp=3.4 people=1.3

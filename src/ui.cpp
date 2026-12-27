@@ -22,13 +22,15 @@ std::set<int> sel;
 bool showAll = false, showOrders = true, showUnits = true, boxing = false;
 static string saveDir;
 static bool hidden = false, helpOpen = false;
-enum Tool { T_NONE, T_BUILD, T_HOME, T_PAINT, T_GIVE, T_SPAWN, T_KILL, T_AIR, T_TRAIN, T_BASE, T_STRIKE };
+enum Tool { T_NONE, T_BUILD, T_HOME, T_PAINT, T_GIVE, T_SPAWN, T_KILL, T_AIR, T_TRAIN, T_BASE, T_STRIKE, T_LAND, T_FLEET };
 static Tool tool = T_NONE;
 static int toolArg = 0, selTown = -1, dip = -1, brushNat = 0;
 static float brushR = 1.2f;
 static string msg;
 static float msgT = 0;
 static bool msgBad = false;
+static int layer = -1, likeWho = -1;
+static bool layerDirty = true;
 static V2 boxA;
 static bool dragging = false;
 static V2 dragAt;
@@ -293,14 +295,15 @@ static void graph(const char* t, const vector<float>& v, float h = 64) {
 }
 
 /* ---------- top bar ---------- */
+static void layerMenu();
 static void topBar() {
   float dw = GetIO().DisplaySize.x;
   PushStyleVar(ImGuiStyleVar_FramePadding, {8 * S, 6 * S});
   PushFont(fHead, 17 * S);
   if (BeginMainMenuBar()) {
-    static const char* names[] = {"Army",       "Air",      "Strikes",    "Logistics", "Production",
-                                  "Resources",  "Economy",  "Politics",   "Diplomacy", "Construction",
-                                  "Formations", "Research", "Statistics", "Factions",  "Sandbox"};
+    static const char* names[] = {"Army",      "Air",        "Navy",     "Strikes",   "Logistics",    "Production",
+                                  "Resources", "Economy",    "Politics", "Diplomacy", "Construction", "Formations",
+                                  "Research",  "Statistics", "Factions", "Sandbox"};
     bool pl = playing();
     for (auto* n : names) {
       bool f = !strcmp(n, "Factions") || !strcmp(n, "Sandbox") || !strcmp(n, "Statistics") || !strcmp(n, "Diplomacy");
@@ -315,6 +318,10 @@ static void topBar() {
         PopStyleColor();
       else if (GetStyle().Colors[ImGuiCol_Text].x == cGold.x)
         PopStyleColor();
+    }
+    if (BeginMenu("Layers")) {
+      layerMenu();
+      EndMenu();
     }
     if (BeginMenu("Map")) {
       static const char* md[] = {"War view", "Countries", "Flat colours", "Satellite only"};
@@ -496,6 +503,7 @@ static void armyWin() {
   End();
 }
 static void armStrike();
+static void armLanding();
 static void selPanel() {
   for (auto it = sel.begin(); it != sel.end();)
     if (!unitById(*it))
@@ -561,6 +569,11 @@ static void selPanel() {
     TextDisabled("%s", s.c_str());
   }
   if (playing() && atWar(G.player, u.nat) && Button("Strike them")) armStrike();
+  if (u.nat == G.player && inWar(G.player) && seaLift(G.player) > 0) {
+    if (Button("Land them on an enemy coast")) armLanding();
+    tip("They march to a port, load, and storm the beach you pick. Your ships cover them.");
+    SameLine();
+  }
   if (u.nat == G.player) {
     static const char* o[] = {"Take my orders", "Defend the front", "Attack"};
     static const char* ot[] = {"They only do what you tell them. Right-click the map to send them.",
@@ -826,6 +839,395 @@ static void drawAim() {
   ImVec2 at = {m.x + r + 12 * S, m.y - 8 * S}, sz = fHead->CalcTextSizeA(15 * S, 1e9f, 0, t.c_str());
   d->AddRectFilled({at.x - 6 * S, at.y - 3 * S}, {at.x + sz.x + 6 * S, at.y + sz.y + 3 * S}, IM_COL32(10, 12, 16, 215));
   outText(d, fHead, 15 * S, {m.x + r + 10 * S, m.y - 8 * S}, c, t.c_str());
+}
+/* ---------- the sea ---------- */
+static bool landEscort = true;
+static void armLanding() {
+  open("Navy");
+  tool = T_LAND;
+  tell("Click a town on an enemy coast", false);
+}
+static void landAt(int t) {
+  vector<int> ids;
+  for (int i : sel)
+    if (auto* u = unitById(i); u && u->nat == G.player) ids.push_back(i);
+  if (ids.empty()) {  // nobody picked: the freshest brigades with a way to a port, closest first
+    vector<std::pair<float, int>> l;
+    for (auto& u : G.units)
+      if (u.nat == G.player && !u.dead && !u.fight && u.e < 0 && u.a < W.NT && u.org > .6f && !embarked(u.id))
+        l.push_back({len(u.p - W.node[t]) * (2 - u.org), u.id});
+    std::sort(l.begin(), l.end());
+    int k = std::min(6, seaLift(G.player) - liftUsed(G.player));
+    for (int i = 0; i < k && i < (int)l.size(); i++) ids.push_back(l[i].second);
+  }
+  size_t had = G.landings.size();
+  string e = planLanding(G.player, ids, t, landEscort);
+  if (!e.empty() || G.landings.size() == had) {
+    tell(e.empty() ? "Nobody can go" : e);
+    return;
+  }
+  auto& L = G.landings.back();
+  tell(std::to_string(L.units.size()) + " brigades will load at " + W.town[L.port].name + " and land at " + W.town[t].name +
+           (L.units.size() < ids.size() ? ". No room for the rest" : ""),
+       false);
+  tool = T_NONE;
+  open("Navy");
+}
+static void sendFleets(V2 w, int t) {
+  int ok = 0;
+  string e;
+  if (t >= 0 && atWar(G.player, hold(t)) && W.link[t].size()) {
+    for (int i : selFleet)
+      if (auto* f = fleetById(i))
+        if (f->nat == G.player) f->job = J_SHELL, f->target = t, f->rest = false, f->escort = 0, ok++;
+    if (ok) tell("Sailing to shell " + W.town[t].name, false);
+    return;
+  }
+  if (t >= 0 && W.link[t].size() && friendly(G.player, hold(t))) w = offshore(t);
+  int k = 0;
+  for (int i : selFleet)
+    if (auto* f = fleetById(i))
+      if (f->nat == G.player) {
+        V2 p = w + V2{(k % 3) * .7f, (k / 3) * .6f};
+        k++;
+        string x = orderFleet(*f, p);
+        if (!x.empty()) x = orderFleet(*f, w);
+        if (x.empty())
+          f->job = J_MANUAL, f->target = -1, f->rest = false, f->escort = 0, ok++;
+        else
+          e = x;
+      }
+  if (ok)
+    G.booms.push_back({w, .5f, 1});
+  else if (!e.empty())
+    tell(e);
+}
+static const char* JOBS[] = {"Admirals decide",  "Your orders",     "Guard home waters",
+                             "Hunt enemy ships", "Blockade a port", "Shell a coast"};
+static void setJob(int id, int j) {
+  auto* f = fleetById(id);
+  if (!f) return;
+  if (j == J_BLOCKADE || j == J_SHELL) {
+    selFleet = {id};
+    tool = T_FLEET;
+    toolArg = j;
+    tell("Click an enemy port", false);
+    return;
+  }
+  f->job = (FleetJob)j;
+  f->target = -1;
+}
+static void navyWin() {
+  if (!begin("Navy", 560, 520)) {
+    if (!on("Navy") && (tool == T_LAND || tool == T_FLEET)) tool = T_NONE;
+    return;
+  }
+  auto& n = me();
+  int fl = 0;
+  for (auto& f : G.fleets) fl += f.nat == G.player;
+  Text("%.0f warships in %d fleets", n.navy, fl);
+  SameLine();
+  TextDisabled("   can carry %d brigades, %d in use", seaLift(G.player), liftUsed(G.player));
+  int used = 0;
+  Line* l = nullptr;
+  for (auto& x : n.lines) {
+    used += x.fac;
+    if (x.eq == SHIP) l = &x;
+  }
+  AlignTextToFramePadding();
+  Text("Shipyards");
+  SameLine();
+  if (SmallButton(" - ") && l) l->fac = std::max(0, l->fac - 1);
+  SameLine();
+  Text("%d", l ? l->fac : 0);
+  SameLine();
+  if (SmallButton(" + ")) {
+    if (used >= n.facs)
+      tell("Every factory is busy. Take some off another line in Production.");
+    else {
+      if (!l) {
+        Line x;
+        x.eq = SHIP;
+        x.fac = 0;
+        n.lines.push_back(x);
+        l = &n.lines.back();
+      }
+      l->fac++;
+    }
+  }
+  SameLine();
+  float rate = l && l->fac ? EQ[SHIP].days / (l->fac * std::max(.2f, l->eff)) : 0;
+  if (rate > 0)
+    TextDisabled("%d factories free, a new ship every %.0f days", std::max(0, n.facs - used), rate);
+  else
+    TextDisabled("%d factories free, no ships being built", std::max(0, n.facs - used));
+  if (n.block > .05f) TextColored(cBad, "Enemy fleets have closed %.0f%% of your ports. Trade is suffering.", n.block * 100);
+  if (BeginTable("f", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV, {0, 210 * S})) {
+    TableSetupScrollFreeze(0, 1);
+    TableSetupColumn("Fleet", ImGuiTableColumnFlags_WidthStretch, 1.1f);
+    TableSetupColumn("Ships", ImGuiTableColumnFlags_WidthFixed, 42 * S);
+    TableSetupColumn("Ready", ImGuiTableColumnFlags_WidthFixed, 58 * S);
+    TableSetupColumn("Orders", ImGuiTableColumnFlags_WidthFixed, 150 * S);
+    TableSetupColumn("Doing", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+    TableHeadersRow();
+    for (auto& f : G.fleets) {
+      if (f.nat != G.player) continue;
+      PushID(f.id);
+      TableNextRow();
+      TableNextColumn();
+      if (Selectable(f.name.c_str(), selFleet.count(f.id) > 0)) {
+        if (!GetIO().KeyShift) selFleet.clear();
+        sel.clear();
+        selFleet.insert(f.id);
+        focus(f.p, std::max(cam.z, 5.f));
+      }
+      TableNextColumn();
+      Text("%.0f", std::max(1.f, f.ships));
+      TableNextColumn();
+      TextColored(heat(f.org), "%.0f%%", f.org * 100);
+      TableNextColumn();
+      SetNextItemWidth(-1);
+      int j = f.job;
+      if (Combo("##j", &j, JOBS, 6)) setJob(f.id, j);
+      TableNextColumn();
+      string d = f.fight         ? "In battle"
+                 : f.rest        ? "Refitting"
+                 : f.escort      ? "Covering a landing"
+                 : f.target >= 0 ? (f.moving           ? "Sailing to "
+                                    : f.job == J_SHELL ? "Shelling "
+                                                       : "Blockading ") +
+                                       W.town[f.target].name
+                 : f.moving      ? "At sea"
+                                 : "Waiting";
+      if (f.fight)
+        TextColored(cBad, "%s", d.c_str());
+      else
+        TextDisabled("%s", d.c_str());
+      PopID();
+    }
+    EndTable();
+  }
+  head("Landings");
+  bool a = tool == T_LAND;
+  PushStyleColor(ImGuiCol_Button, a ? ImVec4(.16f, .42f, .56f, 1) : ImVec4(.13f, .30f, .41f, 1));
+  PushStyleColor(ImGuiCol_ButtonHovered, {.18f, .46f, .60f, 1});
+  int own = 0;
+  for (int i : sel)
+    if (auto* u = unitById(i)) own += u->nat == G.player;
+  string lb = a          ? "Click a town on an enemy coast (right-click to stop)"
+              : !own     ? "Plan a landing"
+              : own == 1 ? "Plan a landing with the brigade you selected"
+                         : "Plan a landing with the " + std::to_string(own) + " brigades you selected";
+  if (Button((lb + "###land").c_str(), {-1, 32 * S})) tool = a ? T_NONE : T_LAND;
+  PopStyleColor(2);
+  tip("Select brigades first, or let your staff pick the closest fresh ones.");
+  Checkbox("Send fleets to cover it", &landEscort);
+  tip("The nearest fleets sail ahead, sink what they can, and shell the beach.");
+  int k = 0;
+  for (auto& L : G.landings) {
+    if (L.nat != G.player) continue;
+    k++;
+    PushID(L.id);
+    AlignTextToFramePadding();
+    Text("%d brigades: %s to %s", (int)L.units.size(), W.town[L.port].name.c_str(), W.town[L.town].name.c_str());
+    SameLine();
+    if (SmallButton("Show")) focus(W.node[L.town], 9);
+    SameLine();
+    if (SmallButton("Call off")) {
+      endLanding(L.id, true);
+      PopID();
+      break;
+    }
+    int cov = 0;
+    for (auto& f : G.fleets) cov += f.escort == L.id;
+    TextDisabled("%s%s",
+                 L.phase == 0   ? "Marching to the port"
+                 : L.phase == 1 ? (L.done < 1 ? "Loading" : "Loaded, waiting for the fleet to clear the way")
+                                : "At sea or on the beach",
+                 cov ? (", " + std::to_string(cov) + (cov == 1 ? " fleet covering" : " fleets covering")).c_str() : "");
+    PopID();
+  }
+  if (!k) {
+    PushTextWrapPos();
+    TextDisabled(inWar(G.player) ? "None under way. Beaches are hard to take: bring engineers or special forces, shell the town "
+                                   "first, and pick somewhere lightly held."
+                                 : "You can only land on the coast of someone you are at war with.");
+    PopTextWrapPos();
+  }
+  End();
+}
+static void fleetPanel() {
+  for (auto it = selFleet.begin(); it != selFleet.end();)
+    if (!fleetById(*it))
+      it = selFleet.erase(it);
+    else
+      ++it;
+  if (selFleet.empty() || !sel.empty() || hidden) return;
+  auto d = GetIO().DisplaySize;
+  SetNextWindowPos({d.x / 2, d.y - 12 * S}, ImGuiCond_Always, {.5f, 1});
+  SetNextWindowSize({560 * S, 0});
+  Begin("##fleet", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+  auto& f = *fleetById(*selFleet.begin());
+  float ships = 0, org = 0;
+  for (int i : selFleet) ships += fleetById(i)->ships, org += fleetById(i)->org * fleetById(i)->ships;
+  auto p = GetCursorScreenPos();
+  auto* L = GetWindowDrawList();
+  ImVec2 q = {p.x + 58 * S, p.y + 38 * S};
+  L->AddRectFilled(p, q, sideCol(f.nat, 1));
+  natoIcon(L, p, q, 99, IM_COL32(12, 14, 18, 255), 2 * S);
+  L->AddRect(p, q, IM_COL32(12, 14, 18, 255), 0, 0, 2);
+  Dummy({58 * S, 38 * S});
+  SameLine(0, 12 * S);
+  BeginGroup();
+  PushFont(fHead, 20 * S);
+  if (selFleet.size() == 1)
+    TextUnformatted(f.name.c_str());
+  else
+    Text("%d fleets selected", (int)selFleet.size());
+  PopFont();
+  TextDisabled("%s, %.0f warships", G.nat[f.nat].name.c_str(), std::max(1.f, ships));
+  EndGroup();
+  char b[64];
+  snprintf(b, 64, "Readiness %.0f%%", org / std::max(.1f, ships) * 100);
+  bar(org / std::max(.1f, ships), {.30f, .55f, .34f, 1}, b);
+  tip("Drops in battle and comes back while the ships lie at one of your ports.");
+  if (f.nat == G.player) {
+    TextDisabled("Right-click the sea to sail there, or an enemy port to shell it.");
+    for (int j = 0; j < 6; j++) {
+      if (j == 1) continue;
+      if (j && j != 4) SameLine();
+      bool all = true;
+      for (int i : selFleet) all &= fleetById(i)->job == j;
+      if (all) PushStyleColor(ImGuiCol_Button, {.23f, .36f, .46f, 1});
+      if (Button(JOBS[j])) {
+        if (j == J_BLOCKADE || j == J_SHELL)
+          tool = T_FLEET, toolArg = j, tell("Click an enemy port", false);
+        else
+          for (int i : selFleet) setJob(i, j);
+      }
+      if (all) PopStyleColor();
+    }
+    SameLine();
+    if (Button("Split"))
+      for (int i : vector<int>(selFleet.begin(), selFleet.end())) splitFleet(i);
+    if (selFleet.size() > 1) {
+      SameLine();
+      if (Button("Merge")) mergeFleets(vector<int>(selFleet.begin(), selFleet.end()));
+      tip("They need to be close together.");
+    }
+  } else if (playing() && atWar(G.player, f.nat) && Button("Strike them"))
+    armStrike();
+  End();
+}
+
+/* ---------- map layers ---------- */
+static vector<LayerKey> layKey;
+static void setLayer(int l) {
+  layer = l;
+  layerDirty = true;
+  if (l < 0)
+    style.mode = 0;
+  else
+    overlay = 0;
+}
+static void stepLayer(int d) {
+  int l = layer + d;
+  setLayer(l >= LAYERN ? -1 : l < -1 ? LAYERN - 1 : l);
+}
+void showLayer(int l) { setLayer(l); }
+static int layerFor() {
+  return likeWho >= 0 && likeWho < (int)G.nat.size() && G.nat[likeWho].alive ? likeWho : G.player >= 0 ? G.player : 0;
+}
+static void refreshLayer(float dt) {
+  static float t = 0;
+  static int tick = -1;
+  t -= dt;
+  if (layer < 0) return;
+  if (style.mode < 4 && !layerDirty) {  // someone picked an ordinary view
+    layer = -1;
+    return;
+  }
+  if (!layerDirty && (t > 0 || tick == G.tick)) return;
+  t = 1.5f;
+  tick = G.tick;
+  layerDirty = false;
+  vector<std::array<float, 3>> c;
+  bool town = layerColours(layer, layerFor(), c, layKey);
+  view::setLayer(town, c);
+  style.mode = town ? 5 : 4;
+}
+static void layerMenu() {
+  if (MenuItem("None", nullptr, layer < 0)) setLayer(-1);
+  Separator();
+  for (int i = 0; i < LAYERN; i++) {
+    if (MenuItem(LAYER[i].name, nullptr, layer == i)) setLayer(i);
+    tip(LAYER[i].what);
+  }
+  Separator();
+  TextDisabled("N steps through them");
+}
+static void layerPanel() {
+  if (layer < 0) return;
+  auto d = GetIO().DisplaySize;
+  SetNextWindowPos({12 * S, 70 * S}, ImGuiCond_Always);
+  SetNextWindowBgAlpha(.86f);
+  SetNextWindowSizeConstraints({225 * S, 0}, {300 * S, d.y - 330 * S});
+  Begin("##layer", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_AlwaysAutoResize);
+  if (ArrowButton("##b", ImGuiDir_Left)) stepLayer(-1);
+  SameLine();
+  if (ArrowButton("##f", ImGuiDir_Right)) stepLayer(1);
+  if (layer >= 0) {
+    SameLine();
+    PushFont(fHead, 18 * S);
+    TextUnformatted(LAYER[layer].name);
+    PopFont();
+    SameLine(std::max(GetWindowWidth() - 30 * S, GetItemRectSize().x + 80 * S));
+    if (SmallButton("x")) setLayer(-1);
+  }
+  if (layer >= 0) {
+    PushTextWrapPos(285 * S);
+    if (layer == L_LIKES) {
+      int w = layerFor();
+      flagName(w, 22);
+    }
+    TextDisabled("%s", LAYER[layer].what);
+    PopTextWrapPos();
+    auto* L = GetWindowDrawList();
+    size_t k = 0;
+    for (auto& e : layKey) {
+      if (k++ > 21) {
+        TextDisabled("and %d more", (int)(layKey.size() - 22));
+        break;
+      }
+      auto p = GetCursorScreenPos();
+      float h = GetTextLineHeight();
+      L->AddRectFilled({p.x, p.y + 2 * S}, {p.x + 20 * S, p.y + h - 1 * S}, ColorConvertFloat4ToU32({e.c[0], e.c[1], e.c[2], 1}),
+                       2 * S);
+      Dummy({22 * S, h});
+      SameLine();
+      TextUnformatted(e.name.c_str());
+      if (e.n > 0) {
+        SameLine();
+        TextDisabled("%d", e.n);
+      }
+    }
+  }
+  End();
+  if (layer < 0 || GetIO().WantCaptureMouse || chipHover >= 0 || fleetHover >= 0 || battleHover >= 0) return;
+  ImVec2 m = GetIO().MousePos;
+  int c = W.cell(view::unproject({m.x, m.y}));
+  if (c < 0 || G.own[c] == SEA || W.area[c] == SEA) return;
+  int n = G.own[c], t = W.area[c];
+  if (BeginTooltip()) {
+    flagName(n, 22);
+    string s = layerText(layer, n, t, layerFor());
+    if (LAYER[layer].town) TextDisabled("%s", W.town[t].name.c_str());
+    if (!s.empty()) TextUnformatted(s.c_str());
+    EndTooltip();
+  }
 }
 static void logWin() {
   if (!begin("Logistics", 440, 460)) return;
@@ -1212,7 +1614,7 @@ static void dipWin() {
       auto& o = G.nat[dip];
       flagName(dip, 40);
       SameLine();
-      TextDisabled(" %s, %s", KIND[o.kind], IDEO[o.ideo]);
+      TextDisabled(" %s, %s, mostly %s", KIND[o.kind], IDEO[o.ideo], FAITH[nationFaith(dip)]);
       if (o.lord >= 0) TextColored(cGold, "Puppet of %s", G.nat[o.lord].name.c_str());
       if (o.sponsor >= 0) TextColored(cGold, "Armed and paid by %s", G.nat[o.sponsor].name.c_str());
       if (BeginTable("i", 4)) {
@@ -1401,6 +1803,51 @@ static void dipWin() {
           }
         }
         PopID();
+      }
+      EndTabItem();
+    }
+    if (BeginTabItem("Trade blocs")) {
+      static char nm[40] = "";
+      static int who = -1;
+      if (Button("Show them on the map")) setLayer(L_TRADE);
+      for (int i = 0; i < (int)G.tblocs.size(); i++) {
+        auto& b = G.tblocs[i];
+        PushID(i);
+        head(b.name.c_str());
+        PushTextWrapPos();
+        string t;
+        for (int m : b.m) t += (t.empty() ? "" : ", ") + G.nat[m].name;
+        TextUnformatted(t.c_str());
+        PopTextWrapPos();
+        if (P >= 0) {
+          if (std::count(b.m.begin(), b.m.end(), P)) {
+            if (Button("Leave")) {
+              leaveMarket(P, i);
+              layerDirty = true;
+              PopID();
+              break;
+            }
+            SameLine();
+            if (dip >= 0 && dip != P && Button(("Invite " + G.nat[dip].name).c_str()))
+              res(inviteMarket(P, i, dip), "They joined"), layerDirty = true;
+            tip("Invites the country picked in the Countries tab.");
+          } else if (Button("Ask to join"))
+            res(joinMarket(P, i), "You are in"), layerDirty = true;
+        }
+        PopID();
+      }
+      if (P >= 0) {
+        head("Start your own");
+        SetNextItemWidth(200 * S);
+        InputTextWithHint("##nm", "Name", nm, 40);
+        SameLine();
+        SetNextItemWidth(200 * S);
+        natCombo("##wh", who, false, "First partner");
+        if (Button("Found it")) {
+          string e = foundMarket(P, who, nm);
+          res(e, "Your bloc is open for business");
+          if (e.empty()) nm[0] = 0, layerDirty = true;
+        }
       }
       EndTabItem();
     }
@@ -1961,6 +2408,7 @@ static void sandWin() {
   }
   End();
 }
+static void landAt(int t);
 static void townWin() {
   if (selTown < 0) return;
   auto& w = W.town[selTown];
@@ -2002,6 +2450,14 @@ static void townWin() {
     if (playing() && s.hold != G.player && Button("Diplomacy")) dip = s.hold, open("Diplomacy");
     if (playing() && s.hold != G.player) SameLine();
     if (playing() && atWar(G.player, s.hold)) {
+      if (W.link[selTown].size() && seaLift(G.player) > 0) {
+        if (Button("Land here")) {
+          open("Navy");
+          landAt(selTown);
+        }
+        tip("Sends the brigades you have selected, or the best ones nearby, to storm this town from the sea.");
+        SameLine();
+      }
       if (Button("Strike it")) armStrike();
       tip("Opens Strikes. Pick a weapon, then click the town.");
       SameLine();
@@ -2072,6 +2528,9 @@ static void battleWin() {
     f("the ground favours them", b->terrain, false);
     f("fortifications", b->fort, false);
     f("fighting street to street", b->city, false);
+    f("storming a beach", 1 / b->beach, false);
+    if (b->sea > .01f) f("warships firing from the sea", 1 + b->sea, true);
+    if (b->sea < -.01f) f("warships firing from the sea", 1 - b->sea, false);
     f(year() < 1919 ? "trenches" : "dug in", b->dug, false);
     f("coming from several sides", b->flank, true);
     f("engineers", b->eng, true);
@@ -2172,6 +2631,9 @@ void started() {
   tool = T_NONE;
   selTown = battleSel = -1;
   sel.clear();
+  selFleet.clear();
+  likeWho = -1;
+  layerDirty = true;
 }
 static float aggr = 1;
 static void menuWin() {
@@ -2405,11 +2867,12 @@ static void helpWin() {
                                  {"Scroll", "Zoom"},
                                  {"Click", "Select units, towns and battles"},
                                  {"Shift and drag", "Box select"},
-                                 {"Right-click", "Send selected units"},
+                                 {"Right-click", "Send selected units or ships"},
                                  {"Shift and click", "Add to selection"},
                                  {"Space", "Pause"},
                                  {"1 to 5", "Speed"},
                                  {"M", "Change map view"},
+                                 {"N", "Next map layer (Shift goes back)"},
                                  {"L", "Supply lines"},
                                  {"Home", "Go to your capital"},
                                  {"Esc", "Cancel, then main menu"},
@@ -2466,6 +2929,7 @@ void wheel(float y) {
   hoverP = GetIO().MousePos;
   fly = 0;
 }
+static void landAt(int t);
 static void click(ImVec2 m) {
   bool sh = GetIO().KeyShift;
   V2 w = view::unproject({m.x, m.y});
@@ -2509,7 +2973,31 @@ static void click(ImVec2 m) {
         removeDead();
       }
       return;
+    case T_LAND: {
+      int t = near();
+      if (t >= 0) landAt(t);
+      return;
+    }
+    case T_FLEET: {
+      int t = near();
+      if (t < 0) return;
+      if (!atWar(G.player, hold(t)) || W.link[t].empty()) {
+        tell("Pick a port of someone you are at war with");
+        return;
+      }
+      for (int i : selFleet)
+        if (auto* f = fleetById(i)) f->job = (FleetJob)toolArg, f->target = t, f->rest = false;
+      tell(toolArg == J_SHELL ? "Heading for " + W.town[t].name + " to shell it"
+                              : "Heading for " + W.town[t].name + " to close the port",
+           false);
+      tool = T_NONE;
+      return;
+    }
     case T_STRIKE:
+      if (fleetHover >= 0 && atWar(G.player, fleetChips[fleetHover].nat)) {
+        doStrike(fleetChips[fleetHover].w);
+        return;
+      }
       doStrike(chipHover >= 0 && atWar(G.player, chips[chipHover].nat) ? chips[chipHover].w : w);
       return;
     case T_AIR:
@@ -2556,8 +3044,15 @@ static void click(ImVec2 m) {
     battleSel = battleHover;
     return;
   }
+  if (fleetHover >= 0) {
+    auto& c = fleetChips[fleetHover];
+    if (!sh) selFleet.clear(), sel.clear();
+    for (int i : c.ids) selFleet.insert(i);
+    return;
+  }
   if (chipHover >= 0) {
     auto& c = chips[chipHover];
+    selFleet.clear();
     if (!sh) sel.clear();
     bool all = true;
     for (int i : c.ids) all &= sel.count(i) > 0;
@@ -2569,14 +3064,19 @@ static void click(ImVec2 m) {
     return;
   }
   int t = townAt(m, 26);
-  if (t < 0 && !sel.empty() && !sh) {
+  if (t < 0 && (!sel.empty() || !selFleet.empty()) && !sh) {
     sel.clear();
+    selFleet.clear();
     return;
   }
   if (t >= 0)
     selTown = t;
   else {
     int c = W.cell(w);
+    if (c >= 0 && G.own[c] != SEA && layer == L_LIKES) {
+      likeWho = G.own[c];
+      return;
+    }
     if (c >= 0 && G.own[c] != SEA && cam.z < 6) dip = G.own[c], selTown = -1;
     if (c >= 0 && G.own[c] != SEA && cam.z < 6 && G.player != dip) open("Diplomacy");
   }
@@ -2598,7 +3098,8 @@ void input(float dt) {
       if (hit(ImGuiKey_Space)) paused = !paused;
       for (int i = 0; i < 5; i++)
         if (hit((ImGuiKey)(ImGuiKey_1 + i))) speed = i + 1, paused = false;
-      if (hit(ImGuiKey_M)) style.mode = (style.mode + 1) % 4;
+      if (hit(ImGuiKey_M)) style.mode = style.mode > 3 ? 0 : (style.mode + 1) % 4;
+      if (hit(ImGuiKey_N)) stepLayer(io.KeyShift ? -1 : 1);
       if (hit(ImGuiKey_L)) style.supply = !style.supply;
       if (hit(ImGuiKey_Home) && playing()) focus(W.node[me().cap], 8);
       if (hit(ImGuiKey_F5)) tell(saveGame(saveDir + "/quick.sav") ? "Saved" : "Couldn't write the save file", false);
@@ -2616,8 +3117,8 @@ void input(float dt) {
     if (hit(ImGuiKey_Escape)) {
       if (tool != T_NONE)
         tool = T_NONE, msgT = 0;
-      else if (!sel.empty())
-        sel.clear();
+      else if (!sel.empty() || !selFleet.empty())
+        sel.clear(), selFleet.clear();
       else if (menu) {
         if (G.tick > 0) menu = false;
       } else
@@ -2663,6 +3164,11 @@ void input(float dt) {
         for (auto& c : chips)
           if (c.s.x > x0 && c.s.x < x1 && c.s.y > y0 && c.s.y < y1 && (c.nat == G.player || G.player < 0))
             for (int i : c.ids) sel.insert(i);
+        selFleet.clear();
+        if (sel.empty())
+          for (auto& c : fleetChips)
+            if (c.s.x > x0 && c.s.x < x1 && c.s.y > y0 && c.s.y < y1 && (c.nat == G.player || G.player < 0))
+              for (int i : c.ids) selFleet.insert(i);
       }
       boxing = false;
     }
@@ -2670,10 +3176,13 @@ void input(float dt) {
   if (!io.WantCaptureMouse && IsMouseClicked(1)) {
     if (tool != T_NONE)
       tool = T_NONE, msgT = 0;
+    else if (!selFleet.empty() && G.player >= 0)
+      sendFleets(view::unproject({m.x, m.y}), townAt(m, 26));
     else if (!sel.empty() && G.player >= 0) {
       V2 w = view::unproject({m.x, m.y});
       int ok = 0;
       string e;
+      vector<int> stuck;
       for (int i : sel)
         if (auto* u = unitById(i))
           if (u->nat == G.player) {
@@ -2681,8 +3190,13 @@ void input(float dt) {
             if (x.empty())
               ok++, u->mode = MANUAL;
             else
-              e = x;
+              e = x, stuck.push_back(i);
           }
+      int c = W.cell(w), at = c >= 0 && W.area[c] != SEA ? W.area[c] : -1;
+      if (!ok && at >= 0 && atWar(G.player, hold(at)) && W.link[at].size() && seaLift(G.player) > 0) {  // the only way is by sea
+        landAt(at);
+        return;
+      }
       if (!ok && !e.empty())
         tell(e);
       else if (ok)
@@ -2725,6 +3239,7 @@ void frame(float dt) {
   size_t k = G.wars.size() * 131 + G.nat.size();
   for (auto& w : G.wars) k = k * 31 + w.A.size() * 7 + w.B.size() + w.id;
   if (k != wk) wk = k, view::refreshColours();
+  refreshLayer(dt);
   drawMap(dt);
   auto* fd = GetBackgroundDrawList();
   if ((on("Factions") || menu) && specInit && spec.town >= 0) {
@@ -2752,6 +3267,7 @@ void frame(float dt) {
     if (playing()) {
       armyWin();
       airWin();
+      navyWin();
       strikeWin();
       logWin();
       prodWin();
@@ -2770,6 +3286,8 @@ void frame(float dt) {
     battleWin();
     newsWin();
     selPanel();
+    fleetPanel();
+    layerPanel();
     lostWin();
   }
   if (!menu) askWin();

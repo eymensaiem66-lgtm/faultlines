@@ -8,6 +8,7 @@ int main(int c, char** v) {
     puts(e.c_str());
     return 1;
   }
+  loadLayers("assets");
   auto run = [&](const char* tag, int days, std::function<void(int)> f) {
     auto t0 = std::chrono::steady_clock::now();
     double mx = 0;
@@ -97,6 +98,41 @@ int main(int c, char** v) {
     duel("POL", "BLR");
     duel("RUS", "UKR");
     duel("BRA", "PRY");
+  }
+  if (which == 7) {  // the sea: who fights, who lands, who starves
+    const Scenario* sc = nullptr;
+    for (auto& s : scenarios)
+      if (c > 2 && s.file == string(v[2]) + ".txt") sc = &s;
+    newGame(-1, 1, sc);
+    if (!sc && c > 4) puts(declareWar(typeIdx(v[3]), typeIdx(v[4])).c_str());
+    if (!sc) G.aiWars = 0;
+    int days = c > 5 ? atoi(v[5]) : 120;
+    float n0 = 0;
+    for (auto& n : G.nat) n0 += n.navy;
+    std::map<string, int> seen;
+    size_t lg = 0;
+    int plans = 0, last = 0;
+    run("sea", days, [&](int d) {
+      for (auto& l : G.landings)
+        if (l.id > last)
+          last = l.id, plans++,
+          printf("  d%d %s plans %d brigades %s -> %s\n", d, G.nat[l.nat].name.c_str(), (int)l.units.size(),
+                 W.town[l.port].name.c_str(), W.town[l.town].name.c_str());
+      if (d % 30 == 29) {
+        float n1 = 0;
+        for (auto& n : G.nat) n1 += n.navy;
+        printf("d%d ships %.0f/%.0f fleets %zu landings %zu\n", d + 1, n1, n0, G.fleets.size(), G.landings.size());
+        for (auto& n : G.nat)
+          if (n.alive && inWar(int(&n - G.nat.data())) && (n.block > .1f || n.shipsLost > 1))
+            printf("    %s blockade %.0f%% lost %.1f left %.1f\n", n.name.c_str(), n.block * 100, n.shipsLost, n.navy);
+      }
+    });
+    (void)lg;
+    for (auto& l : G.log)
+      if (l.t.find("land") != string::npos || l.t.find("sea") != string::npos || l.t.find("sunk") != string::npos ||
+          l.t.find("beach") != string::npos)
+        printf("  %s: %s\n", dateStr(l.tick).c_str(), l.t.c_str());
+    printf("plans %d\n", plans);
   }
   if (which == 5) {  // armed groups on the modern map
     loadScenarios("assets/scenarios");

@@ -149,6 +149,25 @@ struct Flight {
 };
 extern const char* SQK[4];
 extern const float SQRANGE[4];
+enum FleetJob : uint8_t { J_AUTO, J_MANUAL, J_GUARD, J_HUNT, J_BLOCKADE, J_SHELL };
+struct Fleet {
+  int id = 0, nat = 0, no = 0;
+  string name;
+  float ships = 1, org = 1, hurt = 0;
+  V2 p, goal;
+  float ang = 0;
+  vector<int> path;
+  bool moving = false, fight = false, rest = false;
+  FleetJob job = J_AUTO;
+  int target = -1, home = -1, escort = 0;  // escort: the landing it covers
+};
+struct Landing {
+  int id = 0, nat = 0, port = 0, town = 0, since = 0;
+  vector<int> units;
+  uint8_t phase = 0;  // 0 marching to the port, 1 loading, 2 at sea and on the beach
+  float done = 0;
+  bool escort = true, told = false;
+};
 struct Side {
   int nat = -1;
   float str = 0, sup = 0, org = 0;
@@ -158,7 +177,7 @@ struct Battle {
   V2 p;
   int town = -1;
   Side A, D;
-  float r = .5f, air = 0, terrain = 1, fort = 1, city = 1, flank = 1, dug = 1, eng = 1, art = 0;
+  float r = .5f, air = 0, terrain = 1, fort = 1, city = 1, flank = 1, dug = 1, eng = 1, art = 0, sea = 0, beach = 1;
   int id = 0;
   float lossA = 0, lossD = 0;
   int days = 0;
@@ -255,7 +274,8 @@ struct Nation {
   Hist hist;
   int think = 0;
   bool fixedIdeo = false;
-  int sit = 0;  // stays on the defensive until this day
+  float block = 0, shipsLost = 0;  // share of its ports an enemy navy has closed
+  int sit = 0;                     // stays on the defensive until this day
 };
 struct Dated {  // something that happened on a known day
   int day = 0, a = -1, b = -1, c = -1, n = 0;
@@ -272,6 +292,11 @@ struct War {
 };
 struct Bloc {
   string name;
+  vector<int> m;
+};
+struct TBloc {  // a trade bloc
+  string name, tag;
+  float col[3] = {.5f, .5f, .5f};
   vector<int> m;
 };
 struct LogLine {
@@ -315,6 +340,9 @@ struct Game {
   vector<War> wars;
   vector<Battle> battles;
   vector<Bloc> blocs;
+  vector<TBloc> tblocs;
+  vector<Fleet> fleets;
+  vector<Landing> landings;
   vector<int8_t> hist;
   vector<uint8_t> ally, trade;
   vector<int> pact;
@@ -475,6 +503,48 @@ string strike(int n, int w, int count, V2 p, int aim);
 void missiles();
 float strikeWant(int n, int e, int brig);
 void aiStrikes(int n);
+
+// the sea
+void startFleets();
+void navyTick();
+Fleet* fleetById(int id);
+string orderFleet(Fleet& f, V2 to);
+V2 offshore(int town);
+bool seaRoute(int n, int from, int to, vector<int>& out, float* km = nullptr);
+const vector<uint8_t>& seaShut(int n);
+void seaPower(int n, V2 p, float& mine, float& theirs);
+float navalGuns(int n, int town, V2 p);
+float hitShips(int by, V2 p, float R, float k);
+int seaLift(int n), liftUsed(int n);
+bool embarked(int unit);
+string planLanding(int n, vector<int> units, int town, bool escort);
+void endLanding(int id, bool back);
+void aiLanding(int n, vector<Unit*>& idle, bool front);
+void splitFleet(int id);
+void mergeFleets(const vector<int>& ids);
+
+// what the map can be coloured by
+const int FAITHN = 12;
+extern const char* FAITH[FAITHN];
+enum Layer { L_KIND, L_GOV, L_FAITH, L_SIDES, L_TRADE, L_LIKES, L_STAB, L_UNREST, L_WEALTH, L_ARMY, LAYERN };
+struct LayerDef {
+  const char *name, *what;
+  bool town;
+};
+extern const LayerDef LAYER[LAYERN];
+struct LayerKey {
+  string name;
+  float c[3];
+  int n;
+};
+void loadLayers(const string& dir);
+int layerColours(int layer, int who, vector<std::array<float, 3>>& col, vector<LayerKey>& key);  // 1 if one colour per town
+string layerText(int layer, int n, int town, int who);
+int townFaith(int t), nationFaith(int n);
+void startTradeBlocs();
+bool sameMarket(int a, int b);
+string joinMarket(int n, int b), inviteMarket(int n, int b, int o), foundMarket(int n, int o, const string& name);
+void leaveMarket(int n, int b, bool out = false);
 
 struct FactionSpec {
   string name;

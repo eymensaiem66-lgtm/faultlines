@@ -12,6 +12,7 @@ struct Salvo {
   int left = 0, all = 0, shot = 0, nat = -1, foe = -1, w = 0;
   float men = 0;
   int planes = 0;
+  float ships = 0;
   string broke;
 };
 static std::map<int, Salvo> salvos;
@@ -70,6 +71,8 @@ int strikeFoe(int n, V2 p) {  // who gets hit there, or -1
   int c = W.cell(p);
   for (auto& u : G.units)
     if (!u.dead && atWar(n, u.nat) && len(u.p - p) < .8f) return u.nat;
+  for (auto& f : G.fleets)
+    if (atWar(n, f.nat) && len(f.p - p) < 1.6f) return f.nat;
   if (c >= 0 && G.own[c] != SEA && atWar(n, G.own[c])) return G.own[c];
   if (c >= 0 && W.area[c] != SEA && atWar(n, hold(W.area[c])) && len(W.node[W.area[c]] - p) < 1) return hold(W.area[c]);
   return -1;
@@ -160,6 +163,8 @@ static void land(Flight& f) {
   int c = W.cell(f.to), t = c >= 0 && W.area[c] != SEA ? W.area[c] : -1;
   for (int k = 0; k < W.NT && t >= 0; k++)
     if (G.ts[k].b[B_RAIL] && atWar(f.nat, hold(k)) && len(W.node[k] - f.to) < 1.6f) guns += G.ts[k].b[B_RAIL] * 1.4f;
+  for (auto& x : G.fleets)
+    if (atWar(f.nat, x.nat) && len(x.p - f.to) < 2) guns += x.ships * .22f;  // destroyers screen the big ships
   float early = w == 4 && year() < 1988 ? 0 : 1;
   if (rnd() < 1 - std::pow(1 - D.stop * early / (1 + .08f * N.tech[5]), guns)) {
     s.shot++;
@@ -199,6 +204,7 @@ static void land(Flight& f) {
         s.men += m - unitMen(u);
         if (u.hp < .08f) u.dead = true, N.kills++;
       }
+    if (w > 1) s.ships += hitShips(f.nat, f.to, 2, .28f * D.town);
     for (auto& v : G.convoys)
       if (atWar(f.nat, v.nat) && len(v.p - f.to) < .5f) v.dead = true;
   }
@@ -210,6 +216,7 @@ static void land(Flight& f) {
                " at " + where + ". ";
     r += s.shot == s.all ? "All shot down" : s.shot ? std::to_string(s.shot) + " shot down" : "None were stopped";
     if (s.men > 20) r += ", " + std::to_string(int(s.men / 10) * 10) + " casualties";
+    if (s.ships > .4f) r += ", " + std::to_string(std::max(1, (int)std::lround(s.ships))) + " ships hit";
     if (s.planes) r += ", aircraft burned on the ground";
     if (!s.broke.empty()) r += ", hit: " + s.broke;
     say(r, s.nat == G.player ? (s.shot == s.all ? 2 : 1) : 2, f.to, {s.nat, s.foe});

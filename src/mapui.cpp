@@ -121,6 +121,14 @@ void drawFlag(ImDrawList* d, ImVec2 p, float w, float h, const Flag& f) {
 }
 
 /* ---------- NATO symbols ---------- */
+static void anchor(ImDrawList* d, ImVec2 m, float h, ImU32 c, float t) {
+  float r = h * .09f, y0 = m.y - h * .27f, y1 = m.y + h * .27f;
+  d->AddCircle({m.x, y0}, r, c, 14, t);
+  d->AddLine({m.x, y0 + r}, {m.x, y1}, c, t);
+  d->AddLine({m.x - h * .16f, m.y - h * .08f}, {m.x + h * .16f, m.y - h * .08f}, c, t);
+  d->PathArcTo({m.x, y1 - h * .25f}, h * .25f, .25f, 2.89f, 14);
+  d->PathStroke(c, 0, t);
+}
 void natoIcon(ImDrawList* d, ImVec2 a, ImVec2 b, int k, ImU32 c, float t) {
   float w = b.x - a.x, h = b.y - a.y;
   ImVec2 m = {(a.x + b.x) / 2, (a.y + b.y) / 2};
@@ -130,6 +138,9 @@ void natoIcon(ImDrawList* d, ImVec2 a, ImVec2 b, int k, ImU32 c, float t) {
   };
   auto O = [&] { d->AddEllipse(m, {w * .34f, h * .28f}, c, 0, 24, t); };
   switch (k) {
+    case 99:
+      anchor(d, m, h * 1.15f, c, t);
+      break;
     case INF:
       X();
       break;
@@ -197,6 +208,7 @@ static void chip(V2 s, float w, int nat, int icon, const char* ech, bool sel, bo
     outText(dl, fBold, z, {s.x - e.x / 2, p.y - e.y * .92f}, IM_COL32(245, 245, 240, int(255 * a)), ech, int(150 * a));
   }
 }
+static void arrow(vector<ImVec2>& v, ImU32 c, float th);
 void pathLine(const Unit& u, ImU32 c, float th) {
   vector<ImVec2> v{iv(view::project(u.p))};
   int at = u.a;
@@ -211,7 +223,8 @@ void pathLine(const Unit& u, ImU32 c, float th) {
   if (u.e >= 0) {
     bool f = W.edge[u.e].a == u.a;
     int b = f ? W.edge[u.e].b : W.edge[u.e].a;
-    if (u.path.size() && u.path[0] == b) seg(u.e, u.t, u.path.size() == 1 ? u.stop : 1, f), at = b, k = 1;
+    seg(u.e, u.t, u.path.empty() ? u.stop : 1, f);
+    at = b;
   }
   for (; k < u.path.size(); k++) {
     int e = -1;
@@ -221,6 +234,9 @@ void pathLine(const Unit& u, ImU32 c, float th) {
     seg(e, 0, k + 1 == u.path.size() ? u.stop : 1, W.edge[e].a == at);
     at = u.path[k];
   }
+  arrow(v, c, th);
+}
+static void arrow(vector<ImVec2>& v, ImU32 c, float th) {
   if (v.size() < 2) return;
   dl->AddPolyline(v.data(), (int)v.size(), IM_COL32(0, 0, 0, 120), 0, th + 2);
   dl->AddPolyline(v.data(), (int)v.size(), c, 0, th);
@@ -499,6 +515,7 @@ static void army(float dt) {
     if (!vis(q, 2)) continue;
     if (!showAll && me >= 0 && u.nat != me && !friendly(me, u.nat) && !atWar(me, u.nat)) continue;
     if (cam.z < 1.6f && u.nat != me && me >= 0 && !atWar(me, u.nat)) continue;
+    if (style.mode > 3 && cam.z < 9 && !sl) continue;  // map layers are for reading, so armies step aside
     int64_t k = join ? (int64_t(u.nat) << 40 | int64_t(q.x / cell) << 20 | int64_t((q.y - W.y0) / cell))
                      : (int64_t(u.nat) << 40 | int64_t(q.x * 8) << 20 | int64_t((q.y - W.y0) * 8));
     auto it = at.find(k);
@@ -625,6 +642,133 @@ static void army(float dt) {
     }
   }
 }
+/* ---------- ships and landings ---------- */
+vector<FleetChip> fleetChips;
+int fleetHover = -1;
+std::set<int> selFleet;
+static void navyMap(float dt) {
+  int me = G.player;
+  // landings: a broad arrow from the port to the beach
+  for (auto& L : G.landings) {
+    bool mine = L.nat == me, seen = mine || me < 0 || (friendly(me, L.nat)) || (L.phase == 2 && atWar(me, L.nat));
+    if (!seen) continue;
+    static std::map<int, vector<V2>> ways;
+    auto& w = ways[L.id];
+    if (w.empty()) {
+      vector<int> p;
+      w.push_back(W.node[L.port]);
+      if (seaRoute(-1, L.port, L.town, p))
+        for (int q : p) w.push_back(W.node[q]);
+    }
+    vector<ImVec2> v;
+    for (size_t i = 0; i + 1 < w.size(); i++)  // rounded corners
+      for (int k = 0; k < 6; k++) {
+        V2 a = i ? (w[i - 1] + w[i]) * .5f : w[i], b = w[i], c = (w[i] + w[i + 1]) * .5f;
+        float t = k / 6.f;
+        v.push_back(iv(view::project(a * ((1 - t) * (1 - t)) + b * (2 * t * (1 - t)) + c * (t * t))));
+      }
+    v.push_back(iv(view::project(w.back())));
+    ImU32 c = L.nat == me                   ? IM_COL32(120, 215, 255, 220)
+              : me >= 0 && atWar(me, L.nat) ? IM_COL32(255, 110, 95, 220)
+                                            : IM_COL32(200, 210, 230, 190);
+    arrow(v, c, (L.phase == 2 ? 4.5f : 3) * S);
+    if (cam.z > 2) {
+      string t = L.phase == 0 ? "gathering"
+                 : L.phase == 1
+                     ? (L.done < 1 ? "loading " + std::to_string(int(L.done * 100)) + "%" : string("waiting for escort"))
+                     : "landing";
+      V2 p = view::project(L.phase == 2 ? w.back() : w[0]);
+      t = std::to_string(L.units.size()) + " brigades, " + t;
+      ImVec2 z = fHead->CalcTextSizeA(14 * S, 1e9f, 0, t.c_str()), q = {p.x - z.x / 2, p.y + 16 * S};
+      dl->AddRectFilled({q.x - 5 * S, q.y - 1}, {q.x + z.x + 5 * S, q.y + z.y + 1}, IM_COL32(8, 10, 13, 200));
+      dl->AddText(fHead, 14 * S, q, c, t.c_str());
+    }
+  }
+  fleetChips.clear();
+  float w = (cam.z < 3 ? 22 : cam.z < 8 ? 27 : 33) * S;
+  for (auto& f : G.fleets) {
+    auto& q = smooth[f.id];
+    if (!q.x || len(q - f.p) > 14 || paused)
+      q = f.p;
+    else
+      q = q + (f.p - q) * std::min(1.f, dt * 5);
+    if (!vis(q, 4)) continue;
+    if (!showAll && me >= 0 && f.nat != me && !atWar(me, f.nat) && !friendly(me, f.nat) && cam.z < 4) continue;
+    if (cam.z < 1.3f && me >= 0 && f.nat != me && !atWar(me, f.nat)) continue;
+    bool sl = selFleet.count(f.id) > 0;
+    if (style.mode > 3 && cam.z < 9 && !sl) continue;
+    if (sl && f.moving) {
+      vector<ImVec2> v{iv(view::project(q))};
+      for (int s : f.path) v.push_back(iv(view::project(W.node[s])));
+      v.push_back(iv(view::project(f.goal)));
+      arrow(v, IM_COL32(255, 214, 100, 255), 2.4f * S);
+    }
+    V2 s = view::project(q);
+    FleetChip* c = nullptr;
+    for (auto& x : fleetChips)
+      if (x.nat == f.nat && std::fabs(x.s.x - s.x) < w * .9f && std::fabs(x.s.y - s.y) < w * .8f) c = &x;
+    if (!c) {
+      fleetChips.push_back({});
+      c = &fleetChips.back();
+      c->nat = f.nat;
+      c->s = s;
+      c->w = q;
+      c->size = w;
+    }
+    c->ids.push_back(f.id);
+    c->org += f.org * f.ships;
+    c->ships += f.ships;
+    c->sel |= sl;
+    c->fight |= f.fight;
+  }
+  std::stable_sort(fleetChips.begin(), fleetChips.end(),
+                   [&](const FleetChip& a, const FleetChip& b) { return (a.nat == me) < (b.nat == me); });
+  fleetHover = -1;
+  ImVec2 mp = ImGui::GetIO().MousePos;
+  for (size_t i = 0; i < fleetChips.size(); i++) {
+    auto& c = fleetChips[i];
+    for (size_t j = 0; j < i; j++)
+      if (std::fabs(fleetChips[j].s.x - c.s.x) < w * .98f && std::fabs(fleetChips[j].s.y - c.s.y) < w * .8f)
+        c.s.y = fleetChips[j].s.y + w * .9f;
+    if (!ImGui::GetIO().WantCaptureMouse && std::fabs(mp.x - c.s.x) < w * .55f && std::fabs(mp.y - c.s.y) < w * .42f)
+      fleetHover = (int)i;
+  }
+  if (fleetHover >= 0) chipHover = -1;
+  for (size_t i = 0; i < fleetChips.size(); i++) {
+    auto& c = fleetChips[i];
+    float d = me < 0 || c.nat == me || friendly(me, c.nat) || atWar(me, c.nat) ? 1 : .72f, h = w * .66f;
+    if (c.fight) {
+      float t = std::fmod((float)ImGui::GetTime() * .9f, 1.f);
+      dl->AddCircle(iv(c.s), w * (.7f + t * .8f), IM_COL32(255, 180, 90, int(200 * (1 - t))), 32, 2 * S);
+    }
+    chip(c.s, w, c.nat, 99, nullptr, c.sel, (int)i == fleetHover, d);
+    if (cam.z > 1.8f) {
+      float x = c.s.x - w / 2, y = c.s.y + h / 2 + 2;
+      dl->AddRectFilled({x, y}, {x + w, y + 4 * S}, IM_COL32(8, 10, 13, 210));
+      dl->AddRectFilled({x + 1, y + 1}, {x + 1 + (w - 2) * c.org / std::max(.1f, c.ships), y + 3 * S},
+                        IM_COL32(112, 200, 120, 255));
+    }
+    char b[12];
+    snprintf(b, 12, "%d", std::max(1, (int)std::lround(c.ships)));
+    ImVec2 z = fHead->CalcTextSizeA(13 * S, 1e9f, 0, b), q = {c.s.x - w / 2 - z.x / 2 - 1, c.s.y - h / 2 - 5 * S};
+    dl->AddRectFilled({q.x - 3, q.y + 1}, {q.x + z.x + 3, q.y + z.y}, IM_COL32(8, 10, 13, 230));
+    dl->AddText(fHead, 13 * S, q, IM_COL32(255, 255, 255, 255), b);
+  }
+  if (fleetHover >= 0 && !boxing) {
+    auto& c = fleetChips[fleetHover];
+    auto* f = fleetById(c.ids[0]);
+    if (f && ImGui::BeginTooltip()) {
+      drawFlag(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), 24 * S, c.nat);
+      ImGui::Dummy({26 * S, 16 * S});
+      ImGui::SameLine();
+      ImGui::Text("%s, %s", G.nat[c.nat].name.c_str(),
+                  c.ids.size() > 1 ? (std::to_string(c.ids.size()) + " fleets").c_str() : f->name.c_str());
+      ImGui::TextDisabled("%.0f warships   readiness %.0f%%", c.ships, c.org / std::max(.1f, c.ships) * 100);
+      if (c.fight) ImGui::TextColored(cBad, "In battle");
+      ImGui::EndTooltip();
+    }
+  }
+}
 void drawMap(float dt) {
   dl = ImGui::GetBackgroundDrawList();
   B = view::bounds();
@@ -664,7 +808,7 @@ void drawMap(float dt) {
       dl->AddCircle(iv(p), r, IM_COL32(255, 255, 255, 90), 24);
     }
   if (menu) {
-    battleHover = chipHover = -1;
+    battleHover = chipHover = fleetHover = -1;
     if (cam.z > 5) townLabels();
     return;
   }
@@ -678,7 +822,10 @@ void drawMap(float dt) {
                : u.mode == ATTACK ? IM_COL32(255, 150, 110, 150)
                                   : IM_COL32(140, 200, 255, 130),
                sel.count(u.id) ? 2.6f * S : 1.6f * S);
+  chipHover = fleetHover = -1;
+  fleetChips.clear();
   if (showUnits) army(dt);
+  if (showUnits) navyMap(dt);
   battles();
 }
 }  // namespace ui

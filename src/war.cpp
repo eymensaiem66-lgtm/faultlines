@@ -386,7 +386,7 @@ bool route(int n, int from, int to, vector<int>& out, bool noSea) {
       if (e.sea) {
         if (noSea) continue;
         c = c * .16f + (u < W.NT ? 460 : v < W.NT ? 140 : 0);
-        if (v < W.NT && atWar(n, hold(v))) c += 200;
+        if (v < W.NT && atWar(n, hold(v))) continue;  // storming a coast has to be planned as a landing
       } else {
         c *= (e.lvl == 2 ? .85f : e.lvl ? 1 : 2) * (1 + W.town[v].rough * .6f);
         if (atWar(n, hold(v))) c *= 2.2f;
@@ -618,14 +618,10 @@ void moveUnits() {
     u.vx = u.fight == 2 ? u.vx : len(u.p - p0);
     if (halted) u.vx = 0;
     if (u.e >= 0 && W.edge[u.e].sea && warN[u.nat]) {
-      float en = 0, me = G.nat[u.nat].navy;
-      for (size_t j = 0; j < G.nat.size(); j++)
-        if (warM[u.nat][j])
-          en += G.nat[j].navy;
-        else if (sideM[u.nat][j] && (int)j != u.nat)
-          me += G.nat[j].navy * .5f;
+      float en, me;
+      seaPower(u.nat, u.p, me, en);
       float r = en / (en + me + 2);
-      if (en > 2 && r > .4f) {
+      if (en > .8f && r > .35f) {
         u.hp -= r * r * .035f;
         if (u.hp < .08f) {
           u.dead = true;
@@ -766,8 +762,14 @@ void fight() {
     b.eng = 1 + std::min(.2f, engs * .06f);
     b.flank = 1 + .13f * (dirs - 1);
     bool sea = G.units[F[0]].e >= 0 && W.edge[G.units[F[0]].e].sea;
-    a *= (1 + b.air) * b.flank * b.eng * (sea ? .55f : 1);
-    d *= (1 - b.air) * b.terrain * b.fort * b.city * b.dug;
+    float ga = navalGuns(b.A.nat, b.town, b.p), gd = navalGuns(b.D.nat, b.town, b.p);
+    b.sea = ga - gd;
+    int sofs = 0, bn = 0;
+    for (int i : F)
+      for (uint8_t q : G.units[i].bns) sofs += q == SOF || q == ENGR, bn++;
+    b.beach = sea ? .55f + .2f * std::min(1.f, 2.f * sofs / std::max(1, bn)) : 1;  // marines and engineers cope better
+    a *= (1 + b.air) * b.flank * b.eng * b.beach * (1 + ga);
+    d *= (1 + gd) * (1 - b.air) * b.terrain * b.fort * b.city * b.dug;
     b.A.str = a;
     b.D.str = d;
     b.r = a / (a + d + .01f);

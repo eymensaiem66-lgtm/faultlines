@@ -25,7 +25,16 @@ The first time, Windows may say it doesn't recognise the app, because the game i
 - **Sandbox tools.** Paint land, place brigades, start wars, switch country at any time.
 - **Twelve historical wars.** World War I, World War II, Barbarossa, the 1948 Arab-Israeli war, Korea, Vietnam, the Six-Day War, Yom Kippur, Iran-Iraq, the Cold War turning hot in 1983, the Gulf War and Syria 2014. Each has its own borders, countries, armies and weapons, and other countries join on the real dates unless you switch that off.
 - **Strikes you aim yourself.** Air raids, rockets, attack drones, cruise missiles and ballistic missiles. Build them in your factories, pick a target and what to aim for, and launch. Air defence shoots some down, and the other side fires back.
+- **Navies and landings.** Fleets sail the map, fight, blockade ports and shell coasts. To storm a beach, pick brigades and an enemy coast: they march to a port, load, and go in with your ships covering them. Troops and supply ships get sunk if an enemy fleet owns the water.
+- **Map layers.** State type, government, religion, factions, trade blocs, relations, stability, unrest, wealth and military strength. Press `N` to step through them.
+- **Trade blocs.** The EU, Mercosur, ASEAN and more, with members earning more together. Join, leave, invite people or start your own.
 - **Armed groups on today's map.** Hezbollah, the Houthis, Hamas, Iraqi militias, Islamic State, the Mexican cartels, ELN, FARC dissidents, Clan del Golfo, PCC, Comando Vermelho and more, along with breakaway regions such as Transnistria. You can play any of them. Sizes and territory are rough.
+
+![A landing on Taiwan](docs/landing.jpg)
+
+![Trade blocs](docs/layers.jpg)
+
+![Religion](docs/religion.jpg)
 
 ![Picking a war](docs/scenarios.jpg)
 
@@ -43,9 +52,10 @@ The first time, Windows may say it doesn't recognise the app, because the game i
 | --- | --- |
 | Drag or WASD, scroll | Move and zoom |
 | Click, Shift and drag | Select, box select |
-| Right-click | Send selected units |
+| Right-click | Send selected units or ships. On an enemy coast you can only reach by sea, plans a landing |
 | Space, 1 to 5 | Pause, speed |
 | M / L | Map view / supply lines |
+| N | Next map layer, Shift goes back |
 | F1 | Hide every window |
 | F5 / F9 | Save / load |
 | Esc | Cancel, then main menu |
@@ -66,6 +76,8 @@ cmake --build build --config Release
 | `src/war.cpp` | Movement, battles, control of the ground |
 | `src/home.cpp` | Supply, air war, economy, politics, unrest |
 | `src/nations.cpp` | Diplomacy, AI, your own factions, saving |
+| `src/navy.cpp` | Fleets, sea battles, blockades and landings |
+| `src/layers.cpp` | Map layers and trade blocs, from `assets/religion.txt` and `assets/tradeblocs.txt` |
 | `src/strikes.cpp` | Air raids, rockets and missiles |
 | `src/scenario.cpp` | Reads the wars in `assets/scenarios` |
 | `src/render.cpp` | The map picture |

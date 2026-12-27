@@ -18,7 +18,8 @@ V2 unproject(V2 s);
 std::array<float, 4> bounds();
 float height(V2 p);
 unsigned loadTexture(const string& file, int* w = nullptr, int* h = nullptr);
-void refreshColours();  // call when wars, allies or the player change
+void setLayer(bool town, const vector<std::array<float, 3>>& col);  // colours for map modes 4 (countries) and 5 (towns)
+void refreshColours();                                              // call when wars, allies or the player change
 int loading();
 void screenshot(const string& file);
 }  // namespace view
