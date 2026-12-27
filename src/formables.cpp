@@ -186,8 +186,9 @@ static bool winner(int n, Formable& f) {  // an armed group or breakaway taking 
   auto& mn = modernNations();
   if (h < 0 || h >= (int)mn.size()) return false;
   const string& c = mn[h].name;
-  static const char* pre[] = {"Free Republic of ",  "People's Republic of ", "Kingdom of ",      "Military Government of ",
-                              "National State of ", "Islamic Emirate of ",   "Free Communes of "};
+  static const char* pre[] = {"Free Republic of ",  "Kingdom of ",         "People's Republic of ",
+                              "National State of ", "Islamic Emirate of ", "Military Government of ",
+                              "Free Communes of "};
   bool isl = strstr("DZA EGY IRN IRQ SYR LBN PSX YEM SAU PAK AFG TUR LBY TUN MAR SDN SOM MLI NER NGA TCD MRT DJI IDN BGD JOR ",
                     mn[h].code.c_str());
   f.name = (N.ideo == RELIGIOUS && !isl ? string("Holy Republic of ") : string(pre[clampv<int>(N.ideo, 0, 6)])) + c;

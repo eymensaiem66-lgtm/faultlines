@@ -106,7 +106,7 @@ static void ecoBudget(Nation& n, Eco& e) {
     moneyRow("Sales tax", vat + base);
     moneyRow("Tariffs and trade", n.parts[2] - .2f * day - n.parts[6]);
     moneyRow("State companies", e.stateGain);
-    if (n.parts[7] > 0) moneyRow("Foreign aid", n.parts[7]);
+    if (std::fabs(n.parts[7]) > .0005f) moneyRow(n.kind == STATE ? "Drug taxes, less policing" : "The underworld and backers", n.parts[7]);
     EndTable();
   }
   NextColumn();

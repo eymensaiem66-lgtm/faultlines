@@ -48,3 +48,5 @@ Countries are three-letter codes such as `DEU` or `USA`. Places are longitude th
 | `on 1967-06-10 truce ISR EGY` | Ends the war where the lines are |
 
 The existing files show the rest, including `rebels`, `hold` and `occupy`, which set up armed groups.
+
+`rackets CODE cocaine=2 protection=1` sets what a group lives off, each from 0 to 6. The trades are cocaine, heroin, synth, cannabis, guns, fuel, gold, goods and protection. Add `hide` to the end of a `rebels` line for a group that starts in hiding and holds no land.

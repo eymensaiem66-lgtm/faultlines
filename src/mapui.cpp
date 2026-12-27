@@ -492,6 +492,54 @@ static void arrow(vector<ImVec2>& v, ImU32 c, float th) {
                         {b.x + std::cos(g - 2.4f) * s, b.y + std::sin(g - 2.4f) * s}, c);
 }
 
+/* ---------- the drug trade ---------- */
+bool crimeMap = false;
+static void drugLines() {
+  float now = (float)ImGui::GetTime();
+  for (auto& r : drugRoutes) {
+    if (r.g >= (int)G.nat.size() || r.n >= (int)G.nat.size() || !G.nat[r.g].alive || !G.nat[r.n].alive || G.crime[r.g].home < 0)
+      continue;
+    V2 a = W.node[G.crime[r.g].home], b = W.node[G.nat[r.n].cap], d = b - a;
+    float L = len(d);
+    if (L < 1) continue;
+    V2 up = {d.y / L * L * .16f, -std::fabs(d.x) / L * L * .16f};
+    auto at = [&](float t) { return view::project(a + d * t + up * (4 * t * (1 - t))); };
+    auto& c = RACKET[r.what].col;
+    ImVec2 q[33];
+    for (int i = 0; i <= 32; i++) q[i] = iv(at(i / 32.f));
+    float w = (1 + .55f * r.v) * S;
+    dl->AddPolyline(q, 33, IM_COL32(0, 0, 0, 90), 0, w + 2 * S);
+    dl->AddPolyline(q, 33, ImGui::ColorConvertFloat4ToU32({c[0], c[1], c[2], .55f}), 0, w);
+    int k = std::max(1, int(L / 160));
+    for (int i = 0; i < k; i++) {
+      float t = std::fmod(now * 26 / L + i / (float)k + r.g * .37f, 1.f);
+      dl->AddCircleFilled(iv(at(t)), w + 1.2f * S, ImGui::ColorConvertFloat4ToU32({c[0], c[1], c[2], 1}), 10);
+    }
+  }
+  vector<ImVec4> used;
+  for (int g = 0; g < (int)G.nat.size(); g++) {
+    auto& n = G.nat[g];
+    if (!n.alive || n.kind == STATE || G.crime[g].home < 0) continue;
+    V2 h = W.node[G.crime[g].home];
+    if (!vis(h, 5)) continue;
+    ImVec2 p = iv(view::project(h));
+    float r = 5.5f * S;
+    ImU32 f = ImGui::ColorConvertFloat4ToU32({n.col[0], n.col[1], n.col[2], 1});
+    dl->AddNgonFilled(p, r + 2 * S, IM_COL32(0, 0, 0, 190), 4);
+    dl->AddNgonFilled(p, r, f, 4);
+    if (hiding(g)) dl->AddNgonFilled(p, r * .5f, IM_COL32(10, 12, 14, 255), 4);
+    if (cam.z < 1.6f && g != G.player) continue;
+    float sz = 13.5f * S;
+    ImVec2 z = fBold->CalcTextSizeA(sz, 1e9f, 0, n.name.c_str());
+    ImVec4 b = {p.x - z.x / 2, p.y + 9 * S, p.x + z.x / 2, p.y + 9 * S + z.y};  // under the mark, clear of town names
+    bool hit = false;
+    for (auto& u : used) hit |= b.x < u.z && b.z > u.x && b.y < u.w && b.w > u.y;
+    if (hit) continue;
+    used.push_back(b);
+    outText(dl, fBold, sz, {b.x, b.y}, IM_COL32(255, 250, 240, 255), n.name.c_str(), 170);
+  }
+}
+
 /* ---------- names on the map ---------- */
 static void nationLabels(float dt) {
   nlT -= dt;
@@ -1001,6 +1049,7 @@ void drawMap(float dt) {
     if (cam.z > 5) townLabels();
     return;
   }
+  if (crimeMap) drugLines();
   nationLabels(dt);
   townLabels();
   traffic(dt);

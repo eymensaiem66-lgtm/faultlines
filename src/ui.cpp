@@ -14,7 +14,7 @@ bool paused = true, menu = true, quit = false, replaying = false;
 int speed = 2;
 float S = 1;
 ImFont *fBody, *fHead, *fBold;
-static int ecoTab = -1;
+static int ecoTab = -1, underTab = -1;
 static ImFont *fMast, *fNews, *fPrint;
 static void loadPrefs();
 static void savePrefs();
@@ -52,7 +52,7 @@ static std::map<string, bool> W_;
 static bool& on(const char* n) { return W_[n]; }
 void open(const string& full) {
   string n = full.substr(0, full.find(':'));
-  if (full.size() > n.size()) ecoTab = atoi(full.c_str() + n.size() + 1);
+  if (full.size() > n.size()) (n == "Underworld" ? underTab : ecoTab) = atoi(full.c_str() + n.size() + 1);
   W_[n] = true;
 }
 static void tell(const string& s, bool bad = true) {
@@ -377,6 +377,7 @@ static void topBar() {
         if (playing() && MenuItem("Messages")) open("Messages");
         if (playing() && MenuItem("Formable nations")) open("Formable nations");
         if (playing() && MenuItem("Nuclear war room")) open("Nuclear war room");
+        if (MenuItem("Underworld")) open("Underworld");
         if (MenuItem("Newspapers")) open("Newspapers");
         if (MenuItem("Watch your war back", "R")) replayGo();
         if (MenuItem("Share this world")) open("Share this world");
@@ -1264,6 +1265,7 @@ static int layerFor() {
 }
 static void pickForm();
 static void refreshLayer(float dt) {
+  crimeMap = layer == L_CRIME;
   if (layer == L_FORM && shownForm.towns.empty()) pickForm();
   static float t = 0;
   static int tick = -1;
@@ -2740,6 +2742,7 @@ static void askWin() {
 }
 
 #include "worldui.inl"
+#include "underui.inl"
 /* ---------- the press ---------- */
 static std::map<int, unsigned> photo;
 static int paperOpen = -1, saveIn = 0;
@@ -3274,7 +3277,23 @@ static const vector<Quick>& quicks() {
        2,
        {-103.5f, 20.6f},
        12,
-       [] { return newGame(typeIdx("CJN"), 1), fight("CJN", "MEX"); }},
+       [] {
+         newGame(typeIdx("CJN"), 1);
+         open("Underworld");
+         return fight("CJN", "MEX");
+       }},
+      {"Run the docks",
+       "A Dublin crew with no land, no army and a container port full of friends.",
+       "DUB",
+       1,
+       {-6.8f, 53.2f},
+       26,
+       [] {
+         newGame(typeIdx("DUB"), 1);
+         open("Underworld");
+         setLayer(L_CRIME);
+         return true;
+       }},
       {"Hold Ukraine",
        "A long front and an enemy with more of everything.",
        "UKR",
@@ -4139,6 +4158,7 @@ void frame(float dt) {
     newsWin();
     if (flagSheet) sheet();
     if (playing()) nationsWin(), nukeWin(), formNotice();
+    underWin();
     papersWin();
     msgsWin();
     shareWin();

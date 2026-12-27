@@ -40,17 +40,17 @@ bool filming(int& w, int& h) {
 }
 float filmProgress() { return film.frames ? float(film.frame) / film.frames : 0; }
 static void wars(const ReplayDay& d) {
-  static vector<uint16_t> was;
+  static vector<uint32_t> was;
   if (was == d.wars && !G.wars.empty() == !d.wars.empty()) return;
   was = d.wars;
   G.wars.clear();
   int N = (int)G.nat.size();
-  for (uint16_t v : d.wars) {
+  for (uint32_t v : d.wars) {
     War w;
     w.id = (int)G.wars.size() + 1;
     w.since = d.day;
-    w.A = {v >> 8};
-    w.B = {v & 255};
+    w.A = {int(v >> 16)};
+    w.B = {int(v & 65535)};
     if (w.A[0] < N && w.B[0] < N) G.wars.push_back(w);
   }
   rebuildIndex();
@@ -111,7 +111,8 @@ static void plan() {  // where the camera looks on each day: wherever the ground
       float w = std::min(40.f, float(d.runs[k + 1] & 65535));
       if (lens == 0 && me >= 0) {
         bool mine = o == me;
-        for (uint16_t v : d.wars) mine |= (v >> 8 == me && (v & 255) == o) || ((v & 255) == me && v >> 8 == o);
+        for (uint32_t v : d.wars)
+          mine |= (int(v >> 16) == me && (int(v & 65535)) == o) || ((int(v & 65535)) == me && int(v >> 16) == o);
         if (!mine) continue;
       }
       V2 p = W.cellPos((int)d.runs[k]);
@@ -247,7 +248,7 @@ static void overlay_(ImVec2 o, ImVec2 z, float t) {
     if (it != nx.end() && len(it->second - p) < 30) p = p + (it->second - p) * k;
     V2 s = view::project(p);
     if (s.x < o.x || s.y < o.y || s.x > o.x + z.x || s.y > full - 40 * u) continue;
-    if (!taken.insert(int64_t(s.x / w) << 32 | int64_t(s.y / w * 1.4f) << 8 | q.nat).second) continue;
+    if (!taken.insert(int64_t(s.x / w) << 36 | int64_t(s.y / w * 1.4f) << 12 | q.nat).second) continue;
     ImVec2 a = {s.x - w / 2, s.y - w * .33f}, b = {s.x + w / 2, s.y + w * .33f};
     auto& c = G.nat[q.nat];
     ImU32 col = look ? sideCol(q.nat, 1)
@@ -304,9 +305,9 @@ static void overlay_(ImVec2 o, ImVec2 z, float t) {
     mineOf = rec.base.data();
     mine = {me};
     for (auto& q : rec.days)
-      for (uint16_t v : q.wars) {
-        if (v >> 8 == me) mine.insert(v & 255);
-        if ((v & 255) == me) mine.insert(v >> 8);
+      for (uint32_t v : q.wars) {
+        if (int(v >> 16) == me) mine.insert(int(v & 65535));
+        if ((int(v & 65535)) == me) mine.insert(int(v >> 16));
       }
   }
   vector<std::pair<float, int>> l;

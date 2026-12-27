@@ -28,16 +28,19 @@ The first time, Windows may say it doesn't recognise the app, because the game i
 - **Formable nations.** 249 of them, and at least one for every country. Some are from history (Rome, the Ottomans, Gran Colombia), some never happened (a Celtic Union, the United States of Africa). Take the land, let puppets hold it, buy it, or invite friends to join. When you proclaim one, your name, flag and colour change on the map. Militias and uprisings can form them too, or take over their whole country. Find them under World.
 - **Nuclear weapons.** Nine countries start with them. Others can build one openly, or in secret and risk being found out. The war room shows the likely deaths and what would come back before you fire. Enough smoke dims the sun and harvests fail everywhere.
 - **A deep economy.** Forty goods with supply chains, a world market where shortages push prices up, tax bands, sales tax, tariffs and subsidies per good, state or worker owned industries, power stations and their fuel, a central bank, printing money, currency pegs, bank runs, credit ratings, the IMF, default, a wealth fund, strikes, wages and working hours. Every country runs on the same rules.
-- **Trading strikes, short of war.** Two countries can hit each other with missiles and aircraft without any army crossing the border. Every hit pushes the tension up and quiet days bring it down. Hit back, hold fire, offer to stop, or let it become a real war. Other countries do this on their own too.
-- **Quick starts.** Ten situations you can be in with one click: Taiwan, a cartel, an uprising in Cork, Texas leaving, and more.
+- **Trading strikes, short of war.** Two countries can hit each other with missiles and aircraft without any army crossing the border. Every hit pushes the tension up and quiet days bring it down. Hit back, hold fire, offer to stop, or let it become a real war. Most of these end in a ceasefire.
+- **War is a last step.** Countries don't invade each other out of nowhere. A crisis usually means strikes and then a ceasefire. The places that really could blow up, such as China and Taiwan, the two Koreas, Russia and Ukraine, or India and Pakistan, have a real chance of war. If you want chaos, turn up "How aggressive the world is" before you start.
+- **Quick starts.** Eleven situations you can be in with one click: Taiwan, a cartel, an uprising in Cork, Texas leaving, and more.
 - **The world talks back.** Leaders call to threaten, beg or gloat, and you answer them. Your country's newspaper prints a front page for the big moments, which you can save as a picture. Every leader is invented.
 - **Watch your war back.** Press `R` for a timelapse of the whole war, and turn it into a video: vertical for TikTok and Reels, or widescreen. It's saved in the `videos` folder with no sound.
 - **Share worlds.** Save any situation as one file with World → Share this world. Your friend drops it onto their game and picks a side.
 - **Sound and music.** Made by the game itself. The music builds as your war gets worse. Volume is in the Game menu.
 - **Navies and landings.** Fleets sail the map, fight, blockade ports and shell coasts. To storm a beach, pick brigades and an enemy coast: they march to a port, load, and go in with your ships covering them. Troops and supply ships get sunk if an enemy fleet owns the water.
-- **Map layers.** State type, government, religion, factions, trade blocs, relations, stability, unrest, wealth and military strength. Press `N` to step through them.
+- **Map layers.** State type, government, religion, factions, trade blocs, relations, stability, unrest, wealth, military strength and the underworld. Press `N` to step through them.
 - **Trade blocs.** The EU, Mercosur, ASEAN and more, with members earning more together. Join, leave, invite people or start your own.
-- **Armed groups on today's map.** Hezbollah, the Houthis, Hamas, Iraqi militias, Islamic State, the Mexican cartels, ELN, FARC dissidents, Clan del Golfo, PCC, Comando Vermelho and more, along with breakaway regions such as Transnistria. You can play any of them. Sizes and territory are rough.
+- **Over 70 armed groups on today's map.** Militias, rebels, cartels, mafias and breakaway regions on every inhabited continent except Oceania, from Hezbollah and the Houthis to JNIM, the RSF, the Arakan Army, the Mexican cartels and the 'Ndrangheta. You can play any of them. Sizes and territory are rough, and the Dublin and Rotterdam gangs are invented.
+- **An underworld.** Nine trades, from cocaine and stolen fuel to protection money, with street prices that move when police break up sellers or everyone sells the same thing. Groups pay bribes, open front businesses, scare the police and push rivals off their streets. Run a country instead and you set the police, hunt corrupt officials, raid gangs or sell drugs legally in shops. Anyone can buy weapons on the black market.
+- **Groups that don't just die.** Lose your last town and you go into hiding. The money keeps coming, and when enough people have joined you, you pick a town and step back out. It's World → Underworld, and there is a map layer for it.
 
 ![Israel fires cruise missiles in a strike exchange](docs/exchange.jpg)
 
@@ -60,6 +63,8 @@ The first time, Windows may say it doesn't recognise the app, because the game i
 ![Trade blocs](docs/layers.jpg)
 
 ![Religion](docs/religion.jpg)
+
+![The underworld](docs/underworld.jpg)
 
 ![Picking a war](docs/scenarios.jpg)
 
@@ -109,6 +114,7 @@ cmake --build build --config Release
 | `src/formables.cpp` | Nations you can form, from `assets/formables.txt` |
 | `src/nukes.cpp` | Nuclear weapons and what follows |
 | `src/clash.cpp` | Strike exchanges below the level of war |
+| `src/underworld.cpp` | The black market, police, and groups going into hiding. Groups are listed in `assets/scenarios/today.inc` |
 | `src/voices.cpp` | Newspapers and leaders |
 | `src/fx.cpp` | Missiles, aircraft, explosions |
 | `src/sound.cpp` | Every sound and the music |

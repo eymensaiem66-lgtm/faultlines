@@ -42,11 +42,11 @@ void recDay() {
   touched.clear();
   for (auto& w : G.wars)
     for (int a : w.A)
-      for (int b : w.B) d.wars.push_back(uint16_t(a << 8 | b));
+      for (int b : w.B) d.wars.push_back(uint32_t(a) << 16 | uint32_t(b));
   if (d.day % 2 == 0)
     for (auto& u : G.units)
       if (!u.dead && (u.nat == G.player || inWar(u.nat)) && d.dots.size() < 2600)
-        d.dots.push_back({u.id, uint16_t(u.p.x * 16), uint16_t((u.p.y - W.y0) * 16), (uint8_t)u.nat, (uint8_t)unitIcon(u.bns)});
+        d.dots.push_back({u.id, uint16_t(u.p.x * 16), uint16_t((u.p.y - W.y0) * 16), (uint16_t)u.nat, (uint8_t)unitIcon(u.bns)});
   rec.days.push_back(std::move(d));
   rec.now = ReplayDay();
   if (rec.days.size() > 6000) {  // sixteen years is plenty: fold the oldest month into the start

@@ -31,7 +31,7 @@ string startClash(int a, int b) {
   G.clashes.push_back(c);
   G.trade[a * MAXN + b] = G.trade[b * MAXN + a] = 0;
   hist_(a, b, -18);
-  G.tension = std::min(100.f, G.tension + 1.5f);
+  G.tension = std::min(100.f, G.tension + .6f);
   say(G.nat[a].name + " and " + G.nat[b].name + " have started trading strikes", 3, W.node[G.nat[b].cap], {a, b});
   press(P_CLASH, a, b, G.nat[b].cap);
   return "";
@@ -46,8 +46,8 @@ void endClash(int a, int b, bool quiet) {
                                   [&](const Ask& q) { return q.kind == 8 && q.from == (a == G.player ? b : a); }),
                    G.asks.end());
     if (quiet) return;
-    G.pact[K(a, b)] = std::max(G.pact[K(a, b)], G.day() + 120);
-    say(G.nat[a].name + " and " + G.nat[b].name + " have stopped shooting at each other", 4, W.node[G.nat[b].cap], {a, b});
+    G.pact[K(a, b)] = std::max(G.pact[K(a, b)], G.day() + 100 + rint_(120));
+    say(G.nat[a].name + " and " + G.nat[b].name + " have agreed a ceasefire", 4, W.node[G.nat[b].cap], {a, b});
     press(P_CALM, a, b, G.nat[b].cap);
     return;
   }
@@ -63,7 +63,7 @@ void clashHit(int a, int b, float how, int town) {
   c->lastBy = a;
   c->heat = std::min(100.f, c->heat + 4 + how * 7);
   hist_(a, b, -2 - how * 2);
-  G.tension = std::min(100.f, G.tension + .15f + how * .2f);
+  G.tension = std::min(100.f, G.tension + .04f + how * .06f);
   float when = G.day() + 1 + rnd() * 3.5f;
   if (dueOf(*c, b) < G.day()) dueOf(*c, b) = when;
   if (how > 1.3f) press(P_STRIKE, a, b, town, 3 + how * 4);
@@ -165,7 +165,7 @@ void clashes() {  // every day
         hitBack(n, o, .5f);  // whoever started it fires first
       q = clashOf(n, o);
       if (!q) break;
-      if (n != G.player && q->heat > 84 && rnd() < .035f * (.4f + G.nat[n].aggr * 2) * G.aiAggr && power(n) > power(o) * .7f) {
+      if (n != G.player && q->heat > 88 && rnd() < .02f * (.3f + G.nat[n].aggr) * G.aiAggr && wouldMarch(n, o)) {
         endClash(n, o, true);
         declareWar(n, o, true);
         over = true;
@@ -181,6 +181,12 @@ void clashes() {  // every day
       continue;
     }
     bool player = c.a == G.player || c.b == G.player;
+    int age = G.day() - q->since;  // the longer it goes on, the harder everyone's friends push for a ceasefire
+    if (!player && age > 9 && rnd() < std::min(.12f, (age - 9) * .0045f)) {
+      endClash(c.a, c.b);
+      i--;
+      continue;
+    }
     if (quiet > (player ? 30 : 12) && q->heat < 12) {
       endClash(c.a, c.b);
       i--;
@@ -190,14 +196,20 @@ void clashes() {  // every day
 void aiClash(int n) {  // states that hate each other but can't, or won't, march
   auto& N = G.nat[n];
   if (N.kind == MILITANT && N.sponsor < 0) return;
-  if (inWar(n) || rnd() > .05f * G.aiAggr * (1 + N.aggr * 2) || !G.aiWars) return;
+  if (inWar(n) || rnd() > .012f * G.aiAggr * (1 + N.aggr * 2) * (1 + G.tension / 100) || !G.aiWars) return;
   for (auto& c : G.clashes)
     if (c.a == n || c.b == n) return;
   int b = -1;
   float bs = 34;
   for (int o = 0; o < (int)G.nat.size(); o++) {
     if (o == n || !G.nat[o].alive || allied(n, o) || pacted(n, o) || atWar(n, o)) continue;
-    if (G.hist[K(n, o)] > -34) continue;
+    if (G.hist[K(n, o)] > -34 || hiding(o)) continue;
+    // two nuclear powers don't test each other lightly
+    if (G.nat[n].stock[NUKE] >= 1 && G.nat[o].stock[NUKE] >= 1 && G.hist[K(n, o)] > -75) continue;
+    auto& O = G.nat[o];
+    if (O.kind == STATE && (G.hist[K(n, o)] > -50 || (N.ideo == DEMOCRACY && O.ideo == DEMOCRACY))) continue;
+    if (O.kind != STATE && O.host != n && O.sponsor < 0 && len(W.node[N.cap] - W.node[O.cap]) > 260) continue;
+    if (O.kind == STATE && len(W.node[G.nat[n].cap] - W.node[G.nat[o].cap]) > 350 && G.hist[K(n, o)] > -60) continue;
     float s = -opinion(n, o) * (.6f + .7f * rnd()) + std::min(20.f, power(n) / std::max(1.f, power(o)) * 6);
     if (s > bs) bs = s, b = o;
   }

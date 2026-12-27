@@ -18,7 +18,8 @@ void open(const string& window);
 void started();
 void afterTicks();
 void showLayer(int l);
-void prepare();  // before the map is drawn
+extern bool crimeMap;  // draw where the drugs go
+void prepare();        // before the map is drawn
 void dropped(const char* file);
 void afterDraw();
 extern bool flagSheet;

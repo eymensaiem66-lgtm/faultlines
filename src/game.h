@@ -30,7 +30,7 @@ T clampv(T v, T a, T b) {
 
 constexpr int TICKS = 12;        // ticks per day, two hours each
 constexpr uint16_t SEA = 65535;  // control grid value for water
-constexpr int MAXN = 256;        // countries plus every faction you create
+constexpr int MAXN = 384;        // countries plus every faction you create
 
 /* ---------- fixed world ---------- */
 struct Town {
@@ -368,6 +368,19 @@ struct Scar {  // where a nuclear weapon went off
   int day = 0;
   float k = 1;
 };
+enum Racket : uint8_t { K_COCAINE, K_HEROIN, K_SYNTH, K_CANNABIS, K_GUNS, K_FUEL, K_GOLD, K_GOODS, K_PROTECT, RACKETN };
+struct RacketDef {
+  const char *key, *name, *what;
+  float col[3];
+};
+extern const RacketDef RACKET[RACKETN];
+struct Crime {  // the shadow side of a country or an armed group. Floats first, the save check counts on it
+  float make[RACKETN] = {}, earn[RACKETN] = {};
+  float heat = 0, bribe = .3f, cells = 0, front = 0;  // groups: how hunted, what they pay, hidden members, fake shops
+  float police = .4f, clean = .2f, corrupt = .3f, lost = 0, seized = 0, tax = 0;  // countries
+  int home = -1, hideDay = 0, hideTill = 0, raidDay = -99, actDay = -99, dealDay = -999;
+  uint8_t hidden = 0, legal = 0, mob = 0;  // legal: one bit for each drug that shops may sell. mob: never wants to run a country
+};
 struct Dated {  // something that happened on a known day
   int day = 0, a = -1, b = -1, c = -1, n = 0;
   V2 p;
@@ -470,12 +483,15 @@ struct Game {
   vector<std::array<float, 2>> size0;  // each homeland's wealth and oil on the first day
   vector<Scar> scars;
   double nukeDead = 0;
-  vector<string> formed;  // nations that have been proclaimed
+  vector<Crime> crime;                 // one for every slot, like eco
+  std::array<float, 9> black, black0;  // street prices, and what they are measured against
+  vector<string> formed;               // nations that have been proclaimed
   vector<int8_t> hist;
   vector<uint8_t> ally, trade;
   vector<int> pact;
   std::array<float, 3> price = {1, .8f, 1};
   float tension = 5;
+  int lastWar = -999;  // the last time one country declared war on another
   vector<LogLine> log;
   vector<Ask> asks;
   vector<Boom> booms;
@@ -642,10 +658,11 @@ void endClash(int a, int b, bool quiet = false);
 void clashHit(int a, int b, float how, int town);
 bool hitBack(int n, int o, float size);
 bool canReach(int n, int o);
+bool wouldMarch(int n, int o);
 void clashes(), aiClash(int n);
 
 // the world talking back
-enum { P_WAR, P_CAPITAL, P_FALL, P_RISING, P_LAND, P_CLASH, P_STRIKE, P_CALM, P_PEACE, P_COUP, P_FORM, P_NUKE, P_BUST };
+enum { P_WAR, P_CAPITAL, P_FALL, P_RISING, P_LAND, P_CLASH, P_STRIKE, P_CALM, P_PEACE, P_COUP, P_FORM, P_NUKE, P_BUST, P_CRIME };
 void press(int kind, int a, int b, int town, float n = 1);
 void voices();
 string answerMsg(int id, int opt);
@@ -688,6 +705,28 @@ string rescueBanks(int n, int how), setPeg(int n, bool on), setFreeBank(int n, b
 void ecoAnswer(int n, int kind, int data, int opt);
 bool plantOK(int p);
 extern vector<float> priceLog[GOODN], worldLog[GOODN];  // a year of prices for whoever is playing
+
+// the black market, and the groups that live off it
+struct DrugRoute {
+  int g, n;  // group and buyer
+  uint8_t what;
+  float v;
+};
+extern vector<DrugRoute> drugRoutes;
+void startCrime(), underworld(), turfCount();
+void rootCrime(int n, int town, bool mob, const vector<std::pair<int, float>>& r);  // gives a new group its rackets
+bool goHide(int n), hiding(int n);
+string surface(int n, int town, bool quiet);
+vector<int> wayBack(int n);  // towns where it could step out into the open
+void leaveWars(int n, int days);
+string truceOffer(int n, int o, double pay);
+float crimeIncome(int n), crimeBribes(int n), crimeReach(int n), gripOn(int t, int* who = nullptr);
+float racketCost(int n, int r), gunCost(int e);
+string growRacket(int n, int r), buyGuns(int n, int e, int qty), hireGunmen(int n), muscleIn(int n, int g),
+    raidGang(int n, int g), scarePolice(int n), openFront(int n), legalise(int n, int drug, bool on);
+void crimeAnswer(int kind, int from, int data, int opt);
+void dig(int n, int from, int town, float radius);  // a ragged patch of ground around a town
+void sendHome();
 
 // nations you can form
 const int LAYOUTN = 21, EMBLEMN = 27;
@@ -740,7 +779,7 @@ void mergeFleets(const vector<int>& ids);
 // what the map can be coloured by
 const int FAITHN = 12;
 extern const char* FAITH[FAITHN];
-enum Layer { L_KIND, L_GOV, L_FAITH, L_SIDES, L_TRADE, L_LIKES, L_STAB, L_UNREST, L_WEALTH, L_ARMY, L_FORM, LAYERN };
+enum Layer { L_KIND, L_GOV, L_FAITH, L_SIDES, L_TRADE, L_LIKES, L_STAB, L_UNREST, L_WEALTH, L_ARMY, L_FORM, L_CRIME, LAYERN };
 struct LayerDef {
   const char *name, *what;
   bool town;
@@ -764,7 +803,8 @@ void leaveMarket(int n, int b, bool out = false);
 struct ReplayDot {
   int id;
   uint16_t x, y;
-  uint8_t nat, icon;
+  uint16_t nat;
+  uint8_t icon;
 };
 struct ReplayNews {
   string t;
@@ -774,7 +814,7 @@ struct ReplayNews {
 struct ReplayDay {
   int day = 0;
   vector<uint32_t> runs;  // first cell, then owner and length
-  vector<uint16_t> wars;
+  vector<uint32_t> wars;
   vector<ReplayDot> dots;
   vector<std::array<float, 3>> hits;
   vector<ReplayNews> news;
@@ -800,6 +840,7 @@ struct FactionSpec {
   int sponsor;
   bool war;
   bool play;
+  bool hidden = false;  // lives in the shadows and holds no land
 };
 int createFaction(const FactionSpec& s, string& err);
 void giveTown(int t, int n);

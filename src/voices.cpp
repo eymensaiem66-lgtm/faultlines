@@ -78,6 +78,7 @@ void press(int kind, int a, int b, int town, float n) {
   static int last = -99, lastBig = -99;
   static uint32_t sd = 0;
   if (sd != G.seed || last > G.day()) sd = G.seed, last = lastBig = -99;
+  if (kind == P_CRIME && !mine) return;
   if (kind == P_NUKE || (kind == P_FORM && n > .5f)) big = 9999;
   if (!mine && (big < 900 || kind == P_STRIKE || kind == P_CALM)) return;
   static int lastHit = -99;
@@ -242,6 +243,34 @@ void press(int kind, int a, int b, int town, float n) {
         t = "This edition was printed by hand. Power is out across the city and we do not know who will read it.\nIf you are "
             "indoors, stay there. "
             "Fill every container with water. Do not go to look for the light.";
+      }
+      break;
+    case P_CRIME:
+      if (n > 4.5f) {
+        h = pick({"THE END OF {B}", "LAST OF {B} BEHIND BARS", "{B} IS FINISHED"});
+        s = "Final arrests made near {T}";
+        t = "The men who once ran {T} were led out one by one with coats over their heads. {RA} {LA} said {B} no longer exists.\n"
+            "Neighbours were less sure. \"Somebody will want the corner,\" said one.";
+      } else if (n > 3.5f) {
+        h = pick({"CAUGHT WITH THE GUNS", "ARMS SCANDAL", "WHO SIGNED FOR THESE"});
+        s = "{A} bought weapons on the black market";
+        t = "The crates were marked as farm machinery. Inside were weapons with their numbers filed off, paid for by the "
+            "government of {A}.\n{RA} {LA} has promised an inquiry. Friendly capitals have asked for one too.";
+      } else if (n > 2.5f) {
+        h = pick({"{A} IS BACK", "THEY NEVER LEFT", "FEAR RETURNS TO {T}"});
+        s = "Armed men take over the streets of {T}";
+        t = "They came back at night and by morning there were new faces at every junction in {T}. {A} had been written off as "
+            "beaten.\nShops opened late. Police in {B} say the situation is under control, from a station outside town.";
+      } else if (n > 1.5f) {
+        h = pick({"{A} VANISHES", "WHERE DID THEY GO", "{A} GOES TO GROUND"});
+        s = "Last positions near {T} found empty";
+        t = "Soldiers of {B} walked into the last base of {A} without a shot. The beds were still warm.\nOfficials call it a "
+            "victory. People who have watched this before call it a pause.";
+      } else {
+        h = pick({"DAWN RAID", "POLICE HIT {B}", "MILLIONS SEIZED"});
+        s = "{B} loses money and men in {T}";
+        t = "The doors went in at five. By breakfast police in {A} had a table covered in cash and a queue of men in "
+            "handcuffs.\n{RA} {LA} called it a heavy blow against {B}. Nobody expects it to be the last raid.";
       }
       break;
     case P_BUST:

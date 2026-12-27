@@ -132,7 +132,7 @@ uint A,B;float gap;
 void holder(vec2 p,float st){vec2 g=vec2(p.x,p.y-uW.x)*uG.x/st-.5;ivec2 i=ivec2(floor(g));vec2 f=g-vec2(i);uint id[6]=uint[6](65535u,65535u,65535u,65535u,65535u,65535u);float v[6]=float[6](0.,0.,0.,0.,0.,0.);
  for(int y=-1;y<3;y++)for(int x=-1;x<3;x++){ivec2 c=ivec2((vec2(i+ivec2(x,y))+.5)*st);if(c.x<0||c.y<0||c.x>=textureSize(uO,0).x||c.y>=textureSize(uO,0).y)continue;uint k=texelFetch(uO,c,0).r;if(k==65535u)continue;vec2 d=vec2(x,y)-f;float wt=exp(-dot(d,d)*.62);for(int n=0;n<6;n++){if(id[n]==k||id[n]==65535u){id[n]=k;v[n]+=wt;break;}}}
  float a=-1.,b=0.,s=1e-4;A=65535u;B=65535u;for(int n=0;n<6;n++){s+=v[n];if(id[n]==65535u)break;if(v[n]>a){b=max(a,0.);B=A;a=v[n];A=id[n];}else if(v[n]>b){b=v[n];B=id[n];}}gap=(a-b)/s;}
-vec4 lut(uint n,int r){return texelFetch(uL,ivec2(int(n&255u),r),0);}
+vec4 lut(uint n,int r){return texelFetch(uL,ivec2(int(n),r),0);}
 void main(){
  vec2 uv=(w-uUV.xy)/uUV.zw;vec3 c=texture(uT,uv).rgb;float water=smoothstep(.028,.075,c.b-c.r);
  float e=1.05;vec3 n=normalize(vec3(hraw(w-vec2(e,0))-hraw(w+vec2(e,0)),hraw(w-vec2(0,e))-hraw(w+vec2(0,e)),2.*e/uHs));vec3 L=normalize(vec3(-.62,-.58,.62));float df=dot(n,L)/L.z;float lit=mix(clamp(.32+.68*df,.35,1.55),1.,water);

@@ -152,7 +152,10 @@ int brigades(int n) {
 }
 int brigadeCap(int n) {
   auto& c = G.nat[n];
-  if (c.kind == MILITANT) return int(4 + c.seq[0] * 1.5f + c.share * 900);  // cells, not a people's army
+  if (c.kind == MILITANT)
+    return int(4 + c.seq[0] * 1.5f + c.share * 900 + std::min(14.f, crimeIncome(n) * 22));  // cells, not a people's army
+  if (c.kind == UPRISING && G.crime[n].home >= 0 && G.scene.empty())  // a small people can't field a big one's army
+    return int((5 + c.seq[0] * 1.5f + c.share * 600) * (1 + .12f * c.draft) + std::min(8.f, crimeIncome(n) * 15));
   return int((8 + c.seq[0] * 2.9f + c.share * 900 + (c.kind ? 14 : 0)) * (1 + .3f * c.draft));
 }
 

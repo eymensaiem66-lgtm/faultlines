@@ -196,6 +196,7 @@ const LayerDef LAYER[LAYERN] = {
     {"Wealth", "Output per person", true},
     {"Military strength", "Army, air force and navy together", false},
     {"Formable nation", "What you hold of the nation you picked under World, Formable nations", true},
+    {"Underworld", "Who runs the streets, and where the drugs go", true},
 };
 using C3 = std::array<float, 3>;
 static C3 ramp(float x, C3 a, C3 b, C3 c) {
@@ -260,7 +261,17 @@ int layerColours(int L, int who, vector<C3>& col, vector<LayerKey>& key) {
         ppl[townFaith(t)] += W.town[t].pop;
       } else if (L == L_FORM)
         break;
-      else if (L == L_UNREST)
+      else if (L == L_CRIME) {
+        int g;
+        float k = gripOn(t, &g);
+        C3 dark = {.15f, .17f, .20f};
+        if (g >= 0) {
+          auto& n = G.nat[g];
+          col[t] = mixc(dark, {n.col[0] * .85f + .12f, n.col[1] * .85f + .12f, n.col[2] * .85f + .12f},
+                        clampv(.30f + k * 1.1f, 0.f, 1.f));
+        } else
+          col[t] = dark;
+      } else if (L == L_UNREST)
         col[t] = ramp(G.ts[t].unrest * 1.7f, GRN, SAND, RED);
       else
         col[t] = ramp(wealth(t), DARK, BLUE, PALE);
@@ -275,6 +286,11 @@ int layerColours(int L, int who, vector<C3>& col, vector<LayerKey>& key) {
       key.push_back({"Yours", {mine[0], mine[1], mine[2]}, 0});
       key.push_back({"Your puppets", {pup[0], pup[1], pup[2]}, 0});
       key.push_back({"Still missing", {rest[0], rest[1], rest[2]}, 0});
+      return 1;
+    }
+    if (L == L_CRIME) {
+      for (int k = 0; k < 4; k++) key.push_back({RACKET[k].name, {RACKET[k].col[0], RACKET[k].col[1], RACKET[k].col[2]}, 0});
+      key.push_back({"Nobody", {.15f, .17f, .20f}, 0});
       return 1;
     }
     if (L == L_FAITH) {
@@ -404,6 +420,15 @@ string layerText(int L, int n, int t, int who) {
     case L_STAB:
       snprintf(b, 96, "%.0f%% stable", c.stab);
       return b;
+    case L_CRIME: {
+      int g;
+      float k = gripOn(t, &g);
+      if (g < 0) return "Nobody runs these streets";
+      return G.nat[g].name + (hiding(g) ? ", in hiding" : "") +
+             (k > .7f    ? ", total control"
+              : k > .35f ? ", strong"
+                         : ", a few corners");
+    }
     case L_UNREST:
       snprintf(b, 96, "%.0f%% unrest", G.ts[t].unrest * 100);
       return b;

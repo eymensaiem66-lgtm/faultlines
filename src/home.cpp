@@ -625,7 +625,8 @@ void economy() {
       inc += c.parts[7];
       G.nat[c.sponsor].money -= c.parts[7];
     } else
-      c.parts[7] = c.kind == MILITANT ? .15f : 0, inc += c.parts[7];
+      c.parts[7] = c.kind == MILITANT ? .05f : 0, inc += c.parts[7];
+    if (float k = crimeIncome(n) - crimeBribes(n); k != 0) c.parts[7] += k, inc += k;
     c.income = inc;
     float sp = 0;
     for (int i = 0; i < 4; i++) sp += base * (year() > 1990 && !c.kind ? .37f : .24f) * c.spend[i];
@@ -679,6 +680,19 @@ void economy() {
     }
     c.lastNet = net;
     c.money += net;
+    if (c.kind != STATE && (c.money < 0 || c.debt > 0)) {  // nobody lends to an armed group. Out of cash means men go home
+      if (c.money < 0) {
+        c.stab -= .05f;
+        if (rnd() < .03f && brigades(n) > 3)
+          for (auto& u : G.units)
+            if (u.nat == n && !u.dead && u.fight != 1) {
+              if (n == G.player) say(u.name + " has gone home. There was no money to pay them", 2, u.p, {n});
+              u.dead = true;
+              break;
+            }
+      }
+      c.money = std::max(0., c.money), c.debt = 0;
+    }
     if (c.money < 0) {
       if (e.shut > G.day() && c.kind == STATE) {  // nobody lends, so the printing presses run
         float k = float(-c.money) / yearOf(n);
@@ -905,7 +919,9 @@ void unrest() {  // weekly: anger in the towns, and what grows out of it
   // people join a rising on their own while it is alive and holds ground
   for (int n = 0; n < N; n++) {
     auto& c = G.nat[n];
-    if (!c.alive || c.kind == STATE || !inWar(n) || brigades(n) >= brigadeCap(n) || rnd() > .62f) continue;
+    if (!c.alive || c.kind == STATE || hiding(n) || (!inWar(n) && n == G.player) ||
+        brigades(n) >= brigadeCap(n) * (inWar(n) ? 1.f : .7f) || rnd() > (inWar(n) ? .62f : .10f))
+      continue;
     vector<int> l = townsOf(n);
     if (l.empty()) continue;
     int t = l[rint_((int)l.size())];
@@ -914,7 +930,7 @@ void unrest() {  // weekly: anger in the towns, and what grows out of it
     u.mode = n == G.player ? DEFEND : ATTACK;
     if (n == G.player) say("Volunteers have formed " + u.name + " in " + W.town[t].name, 1, u.p, {n});
   }
-  if (G.freeze || G.nat.size() > 236) return;
+  if (G.freeze || G.nat.size() > MAXN - 40) return;
   for (int tries = 0; tries < 30; tries++) {
     int t = rint_(W.NT);
     auto& s = G.ts[t];

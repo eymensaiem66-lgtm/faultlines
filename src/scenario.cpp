@@ -463,6 +463,7 @@ void scenarioWars(const Scenario& s) {
       float q0 = 0;
       bool own = false;
       for (size_t i = 11; i < w.size(); i++) {
+        if (w[i] == "hide") f.hidden = true;
         if (w[i].substr(0, 2) == "q=") q0 = (float)atof(w[i].c_str() + 2);
         if (w[i].substr(0, 5) == "calm=") calm = atoi(w[i].c_str() + 5);
         if (w[i].substr(0, 6) == "color=") hexCol(w[i].substr(6), f.col), own = true;
@@ -499,6 +500,20 @@ void scenarioWars(const Scenario& s) {
         for (auto& u : G.units)
           if (u.nat == n && !u.dead && l.size()) u.a = l[rint_((int)l.size())], u.p = W.node[u.a];
       }
+    } else if (w[0] == "rackets") {  // rackets CODE cocaine=3 protection=2 ...
+      int n = code(w[1], "rackets");
+      vector<std::pair<int, float>> l;
+      for (size_t i = 2; i < w.size(); i++) {
+        auto e = w[i].find('=');
+        int r = -1;
+        for (int k = 0; k < RACKETN; k++)
+          if (e != string::npos && w[i].substr(0, e) == RACKET[k].key) r = k;
+        if (r < 0)
+          oops(s.file + ": unknown racket " + w[i]);
+        else
+          l.push_back({r, clampv((float)atof(w[i].c_str() + e + 1), 0.f, 6.f)});
+      }
+      if (n >= 0 && G.nat[n].kind) rootCrime(n, G.crime[n].home >= 0 ? G.crime[n].home : G.nat[n].cap, G.crime[n].mob, l);
     } else if (w[0] == "home") {  // home CODE Town
       int n = code(w[1], "home");
       for (int t = 0; t < W.NT && n >= 0; t++)
@@ -535,7 +550,7 @@ void scenarioWars(const Scenario& s) {
       }
       x.id = G.uid++;
       x.since = 0;
-      x.grand = true;
+      x.grand = &s != &today;
       side(x.A, 60);
       side(x.B, 60);
       for (int a : x.A)
