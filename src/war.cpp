@@ -174,6 +174,7 @@ void setCell(int c, uint16_t n) {
   if (o != SEA && o < G.nat.size()) G.nat[o].cells--;
   if (n != SEA) G.nat[n].cells++;
   G.own[c] = n;
+  recCell(c);
   markDirty(c);
 }
 void restoreArea(int t, int n) {
@@ -238,6 +239,7 @@ void takeTown(int t, int n) {
     }
   if (O.cap == t && s.legal == old) {
     O.stab -= 12;
+    press(P_CAPITAL, n, old, t);
     say(N.name + " captured " + w.name + ", capital of " + O.name, n == G.player ? 1 : old == G.player ? 2 : 3, w.p, {n, old});
   } else if (old == G.player)
     say(big ? w.name + " has fallen to " + N.name : N.name + " took the ground at " + w.name, 2, w.p, {n, old});

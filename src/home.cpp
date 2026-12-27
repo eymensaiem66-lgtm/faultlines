@@ -384,15 +384,15 @@ void airWar() {
       float flak = 0;
       int foe = -1;
       for (auto& u : G.units)
-        if (!u.dead && atWar(f.nat, u.nat) && len(u.p - f.to) < 2.2f) {
+        if (!u.dead && canHit(f.nat, u.nat) && len(u.p - f.to) < 2.2f) {
           foe = u.nat;
           for (uint8_t b : u.bns) flak += b == AIRDEF ? 1 : .03f;
         }
       int c = W.cell(f.to), t = c >= 0 && W.area[c] != SEA ? W.area[c] : -1;
-      if (t >= 0 && atWar(f.nat, hold(t))) flak += G.ts[t].b[BUILDN - 1] * .8f, foe = hold(t);
+      if (t >= 0 && canHit(f.nat, hold(t))) flak += G.ts[t].b[BUILDN - 1] * .8f, foe = hold(t);
       float caps = 0;
       for (auto& s : G.squads)
-        if (s.mission == M_PATROL && atWar(f.nat, s.nat) && s.base >= 0 && s.ready > .5f &&
+        if (s.mission == M_PATROL && canHit(f.nat, s.nat) && s.base >= 0 && s.ready > .5f &&
             len(W.node[s.base] - f.to) < sqRange(s.kind) * .6f / W.kmPer(f.to.y))
           caps += s.planes / 12;
       float loss = std::min(q->planes, (flak * .55f + caps * .9f) / (1 + .1f * N.tech[5]) *
@@ -425,7 +425,7 @@ void airWar() {
           say("Bombers hit " + std::to_string(std::max(1, (int)std::lround(k))) + " warships", f.nat == G.player ? 1 : 2, f.to,
               {f.nat, foe});
       for (auto& u : G.units)
-        if (!u.dead && atWar(f.nat, u.nat) && len(u.p - f.to) < (f.mission == M_CAS || f.manual ? 1.1f : .7f)) {
+        if (!u.dead && canHit(f.nat, u.nat) && len(u.p - f.to) < (f.mission == M_CAS || f.manual ? 1.1f : .7f)) {
           float k = f.mission == M_CAS || f.aim == 100 ? 1.2f : f.manual ? .8f : .5f;
           u.org = std::max(0.f, u.org - .10f * pw * k * (u.dug ? .6f : 1));
           float m = unitMen(u);
@@ -433,16 +433,18 @@ void airWar() {
           G.nat[u.nat].lost += m - unitMen(u);
           if (u.hp < .08f) u.dead = true, N.kills++;
         }
+      if (foe >= 0 && !atWar(f.nat, foe) && clashOf(f.nat, foe)) clashHit(f.nat, foe, .55f * pw, t);
       if (f.mission == M_INTERDICT)
         for (auto& c2 : G.convoys)
-          if (atWar(f.nat, c2.nat) && len(c2.p - f.to) < 1.6f) {
+          if (canHit(f.nat, c2.nat) && len(c2.p - f.to) < 1.6f) {
             c2.dead = true;
             if (c2.nat == G.player) say("A supply convoy was bombed", 2, c2.p, {c2.nat});
           }
       if (f.manual && f.nat == G.player)
         say(q->name + " hit " + (t >= 0 ? W.town[t].name : string("the coast")), 1, f.to, {f.nat, foe});
-      for (int i = 0; i < (f.manual ? 4 : 1); i++)
-        G.booms.push_back({f.to + V2{(rnd() - .5f) * .5f, (rnd() - .5f) * .5f} * (f.manual ? 1.f : 0.f), 1.6f, 0});
+      G.booms.push_back({f.to, f.manual ? 1.6f : 1.f, 4, f.id});
+      if (f.manual) recHit(f.to, 0);
+      if (flak > .5f || caps > .3f || loss > .3f) G.booms.push_back({f.to, loss, 5, f.id});
     } else {
       f.p = f.to + (f.from - f.to) * std::min(1.f, f.t);
       if (f.t >= 1) f.dead = true;
@@ -842,6 +844,7 @@ void politics() {
     if (c.polCd > 0) c.polCd--;
     if (c.envoy > 0) c.envoy--;
     if (c.kind == STATE && c.happy[MILITARY] < .22f && c.stab < 26 && rnd() < .006f) {
+      press(P_COUP, n, -1, c.cap);
       say("The army has seized power in " + c.name, 5, W.node[c.cap], {n});
       c.ideo = JUNTA;
       c.stab = 45;
@@ -929,6 +932,7 @@ void unrest() {  // weekly: anger in the towns, and what grows out of it
       w.name = R.name + " uprising";
       G.wars.push_back(w);
       rebuildIndex();
+      press(P_RISING, k, h, t);
       say(R.name + " has risen up against " + H.name, 3, W.node[t], {k, h});
       break;
     }

@@ -267,7 +267,7 @@ static void goHome(Fleet& f) {
 float hitShips(int by, V2 p, float R, float k) {  // bombs or missiles landing among ships
   float s = 0;
   for (auto& f : G.fleets)
-    if (atWar(by, f.nat) && len(f.p - p) < R) {
+    if (canHit(by, f.nat) && len(f.p - p) < R) {
       float l = std::min(f.ships, k * (.7f + .6f * rnd()));
       loseShips(f, l);
       f.org = std::max(0.f, f.org - .05f * k);
@@ -599,6 +599,7 @@ void landingsTick() {
         say(G.nat[L.nat].name + " is storming the beaches at " + at, 3, W.node[L.town], {L.nat, hold(L.town)});
       }
       if (ours && ashore) {
+        press(P_LAND, L.nat, G.ts[L.town].legal, L.town);
         say(G.nat[L.nat].name + " has landed at " + at, mine ? 1 : 3, W.node[L.town], {L.nat, G.ts[L.town].legal});
         for (int i : us)
           if (auto* u = unitById(i)) u->org = std::max(u->org, .45f);

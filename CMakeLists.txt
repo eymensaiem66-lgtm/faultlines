@@ -14,12 +14,12 @@ foreach(o WEBP_BUILD_ANIM_UTILS WEBP_BUILD_CWEBP WEBP_BUILD_DWEBP WEBP_BUILD_GIF
 endforeach()
 add_subdirectory(${T}/libwebp)
 find_package(Threads REQUIRED)
-set(SIM src/world.cpp src/war.cpp src/home.cpp src/nations.cpp src/scenario.cpp src/strikes.cpp src/navy.cpp src/layers.cpp)
-add_executable(FaultLines src/main.cpp src/ui.cpp src/mapui.cpp src/render.cpp ${SIM} ${T}/glad/src/gl.c
+set(SIM src/world.cpp src/war.cpp src/home.cpp src/nations.cpp src/scenario.cpp src/strikes.cpp src/navy.cpp src/layers.cpp src/clash.cpp src/voices.cpp src/replay.cpp)
+add_executable(FaultLines src/main.cpp src/ui.cpp src/mapui.cpp src/fx.cpp src/replayui.cpp src/sound.cpp src/render.cpp src/video.c src/videomux.c ${SIM} ${T}/glad/src/gl.c
   ${T}/imgui/imgui.cpp ${T}/imgui/imgui_draw.cpp ${T}/imgui/imgui_tables.cpp ${T}/imgui/imgui_widgets.cpp
   ${T}/imgui/backends/imgui_impl_glfw.cpp ${T}/imgui/backends/imgui_impl_opengl3.cpp)
-target_include_directories(FaultLines PRIVATE src ${T}/glad/include ${T}/imgui ${T}/imgui/backends ${T}/stb ${T}/libwebp/src)
-target_link_libraries(FaultLines PRIVATE glfw webpdecoder Threads::Threads)
+target_include_directories(FaultLines PRIVATE src ${T}/glad/include ${T}/imgui ${T}/imgui/backends ${T}/stb ${T}/miniaudio ${T}/video ${T}/libwebp/src)
+target_link_libraries(FaultLines PRIVATE glfw webpdecoder Threads::Threads ${CMAKE_DL_LIBS})
 add_executable(simtest src/test.cpp ${SIM})
 target_include_directories(simtest PRIVATE src ${T}/stb)
 if(WIN32)

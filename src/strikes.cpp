@@ -6,8 +6,8 @@ static const StrikeDef DEF[STRIKES] = {
     {"Rocket salvo", ROCKET, 110, 700, .12f, .75f, .04f,
      "Short reach, fired by the brigade nearest the target. Best against troops."},
     {"Attack drones", OWDRONE, 1500, 330, .45f, .35f, .34f, "Cheap and slow. Send a lot at once and some get through."},
-    {"Cruise missiles", MISSILE, 1900, 1500, 1.1f, .6f, .17f, "Low and accurate. Good for picking off one building."},
-    {"Ballistic missiles", BALLISTIC, 1300, 5200, 1.7f, .9f, .07f, "Very hard to stop, very expensive."}};
+    {"Cruise missiles", MISSILE, 1900, 1500, 1.1f, .6f, .19f, "Low and accurate. Good for picking off one building."},
+    {"Ballistic missiles", BALLISTIC, 1300, 5200, 1.7f, .9f, .15f, "Very hard to stop, very expensive."}};
 struct Salvo {
   int left = 0, all = 0, shot = 0, nat = -1, foe = -1, w = 0;
   float men = 0;
@@ -70,11 +70,11 @@ int raidReady(int n, V2 p, vector<int>* ids) {  // squadrons that could fly at p
 int strikeFoe(int n, V2 p) {  // who gets hit there, or -1
   int c = W.cell(p);
   for (auto& u : G.units)
-    if (!u.dead && atWar(n, u.nat) && len(u.p - p) < .8f) return u.nat;
+    if (!u.dead && canHit(n, u.nat) && len(u.p - p) < .8f) return u.nat;
   for (auto& f : G.fleets)
-    if (atWar(n, f.nat) && len(f.p - p) < 1.6f) return f.nat;
-  if (c >= 0 && G.own[c] != SEA && atWar(n, G.own[c])) return G.own[c];
-  if (c >= 0 && W.area[c] != SEA && atWar(n, hold(W.area[c])) && len(W.node[W.area[c]] - p) < 1) return hold(W.area[c]);
+    if (canHit(n, f.nat) && len(f.p - p) < 1.6f) return f.nat;
+  if (c >= 0 && G.own[c] != SEA && canHit(n, G.own[c])) return G.own[c];
+  if (c >= 0 && W.area[c] != SEA && canHit(n, hold(W.area[c])) && len(W.node[W.area[c]] - p) < 1) return hold(W.area[c]);
   return -1;
 }
 string strike(int n, int w, int count, V2 p, int aim) {
@@ -82,7 +82,7 @@ string strike(int n, int w, int count, V2 p, int aim) {
   bool fr = G.freeAll && n == G.player;
   if (!strikeOK(w)) return "Nobody has these yet";
   int foe = strikeFoe(n, p);
-  if (foe < 0) return "Nobody you are at war with is there";
+  if (foe < 0) return "Nobody you are fighting is there";
   count = clampv(count, 1, 60);
   if (w == 0) {
     vector<int> ids;
@@ -158,21 +158,22 @@ static void land(Flight& f) {
   // air defence: battalions and town batteries nearby each get a try
   float guns = 0;
   for (auto& u : G.units)
-    if (!u.dead && atWar(f.nat, u.nat) && len(u.p - f.to) < 2.6f)
+    if (!u.dead && canHit(f.nat, u.nat) && len(u.p - f.to) < 2.6f)
       for (uint8_t b : u.bns) guns += b == AIRDEF ? 1.f : 0;
   int c = W.cell(f.to), t = c >= 0 && W.area[c] != SEA ? W.area[c] : -1;
   for (int k = 0; k < W.NT && t >= 0; k++)
-    if (G.ts[k].b[B_RAIL] && atWar(f.nat, hold(k)) && len(W.node[k] - f.to) < 1.6f) guns += G.ts[k].b[B_RAIL] * 1.4f;
+    if (G.ts[k].b[B_RAIL] && canHit(f.nat, hold(k)) && len(W.node[k] - f.to) < 1.6f) guns += G.ts[k].b[B_RAIL] * 1.4f;
   for (auto& x : G.fleets)
-    if (atWar(f.nat, x.nat) && len(x.p - f.to) < 2) guns += x.ships * .22f;  // destroyers screen the big ships
+    if (canHit(f.nat, x.nat) && len(x.p - f.to) < 2) guns += x.ships * .22f;  // destroyers screen the big ships
   float early = w == 4 && year() < 1988 ? 0 : 1;
   if (rnd() < 1 - std::pow(1 - D.stop * early / (1 + .08f * N.tech[5]), guns)) {
     s.shot++;
-    G.booms.push_back({f.to + V2{(rnd() - .5f) * .8f, (rnd() - .5f) * .8f}, .7f, 1});
+    G.booms.push_back({f.to, .7f, 2, f.id});
   } else {
     float q = 1 + .06f * N.tech[5];
-    G.booms.push_back({f.to, w == 1 ? 1.2f : 1.9f, (uint8_t)(w == 1)});
-    if (t >= 0 && atWar(f.nat, hold(t)) && len(W.node[t] - f.to) < 1.2f) {
+    G.booms.push_back({f.to, w == 1 ? 1.2f : 1.9f, 0, f.id});
+    if (w > 1) recHit(f.to, w);
+    if (t >= 0 && canHit(f.nat, hold(t)) && len(W.node[t] - f.to) < 1.2f) {
       auto& x = G.ts[t];
       x.hit = std::min(3.f, x.hit + .22f * D.town * q);
       x.unrest = std::min(1.f, x.unrest + .004f);
@@ -187,7 +188,7 @@ static void land(Flight& f) {
         if (s.broke.find(BLD[hit].name) == string::npos) s.broke += (s.broke.empty() ? "" : ", ") + string(BLD[hit].name);
       }
       for (auto& g : G.squads)
-        if (g.base == t && atWar(f.nat, g.nat) && (f.aim < 0 || f.aim == B_AIRBASE)) {
+        if (g.base == t && canHit(f.nat, g.nat) && (f.aim < 0 || f.aim == B_AIRBASE)) {
           float l = std::min(g.planes, .35f * D.town * q);
           g.planes -= l;
           s.planes += l > .3f;
@@ -196,7 +197,7 @@ static void land(Flight& f) {
     }
     float R = w == 1 ? .75f : .6f, k = D.men * q * (f.aim == 100 ? 1.5f : f.aim >= 0 ? .5f : 1);
     for (auto& u : G.units)
-      if (!u.dead && atWar(f.nat, u.nat) && len(u.p - f.to) < R) {
+      if (!u.dead && canHit(f.nat, u.nat) && len(u.p - f.to) < R) {
         float m = unitMen(u), cover = u.dug ? .6f : 1;
         u.org = std::max(0.f, u.org - .035f * k * cover);
         u.hp -= .011f * k * cover;
@@ -206,7 +207,7 @@ static void land(Flight& f) {
       }
     if (w > 1) s.ships += hitShips(f.nat, f.to, 2, .28f * D.town);
     for (auto& v : G.convoys)
-      if (atWar(f.nat, v.nat) && len(v.p - f.to) < .5f) v.dead = true;
+      if (canHit(f.nat, v.nat) && len(v.p - f.to) < .5f) v.dead = true;
   }
   if (--s.left > 0) return;
   static const char* few[] = {"", "rockets", "attack drones", "cruise missiles", "ballistic missiles"};
@@ -221,6 +222,8 @@ static void land(Flight& f) {
     if (!s.broke.empty()) r += ", hit: " + s.broke;
     say(r, s.nat == G.player ? (s.shot == s.all ? 2 : 1) : 2, f.to, {s.nat, s.foe});
   }
+  if (s.foe >= 0 && !atWar(s.nat, s.foe))
+    clashHit(s.nat, s.foe, (s.all - s.shot) * DEF[w].town * .13f + s.men / 900 + (s.broke.empty() ? 0 : .5f), t);
   salvos.erase(-f.sq);
 }
 void missiles() {

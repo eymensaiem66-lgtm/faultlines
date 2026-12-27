@@ -294,6 +294,28 @@ struct Bloc {
   string name;
   vector<int> m;
 };
+struct Clash {  // two states trading strikes without being at war
+  int a = 0, b = 0, since = 0, last = 0, lastBy = -1, askDay = -9;
+  float heat = 0, dealt[2] = {}, due[2] = {};
+  int hits[2] = {};
+  bool autoHit = false;  // the player's staff answers every strike by itself
+};
+struct Paper {
+  int id = 0, tick = 0, a = -1, b = -1;
+  uint8_t kind = 0;
+  V2 at;
+  string paper, head, sub, body;
+  bool mine = false, seen = false;
+};
+struct Msg {
+  int id = 0, day = 0, from = 0, vs = -1;
+  uint8_t kind = 0;
+  string text;
+  vector<string> opts;
+  vector<int> act;
+  bool done = false, seen = false;
+  int8_t said = -1;
+};
 struct TBloc {  // a trade bloc
   string name, tag;
   float col[3] = {.5f, .5f, .5f};
@@ -318,7 +340,8 @@ struct Ask {
 struct Boom {
   V2 p;
   float t;
-  uint8_t kind;
+  uint8_t kind;  // 0 hit, 1 small, 2 shot down in the air, 3 answer to a click, 4 bombing run, 5 flak
+  int id = 0;    // the missile or aircraft it belongs to
 };
 struct TownState {
   uint16_t hold = 0, legal = 0, core = 0;
@@ -343,6 +366,9 @@ struct Game {
   vector<TBloc> tblocs;
   vector<Fleet> fleets;
   vector<Landing> landings;
+  vector<Clash> clashes;
+  vector<Paper> papers;
+  vector<Msg> msgs;
   vector<int8_t> hist;
   vector<uint8_t> ally, trade;
   vector<int> pact;
@@ -504,6 +530,24 @@ void missiles();
 float strikeWant(int n, int e, int brig);
 void aiStrikes(int n);
 
+// trading strikes, below the level of war
+Clash* clashOf(int a, int b);
+bool canHit(int a, int b);  // at war, or trading strikes
+const char* clashStep(const Clash& c);
+string startClash(int a, int b), offerCalm(int n, int o);
+void endClash(int a, int b, bool quiet = false);
+void clashHit(int a, int b, float how, int town);
+bool hitBack(int n, int o, float size);
+bool canReach(int n, int o);
+void clashes(), aiClash(int n);
+
+// the world talking back
+enum { P_WAR, P_CAPITAL, P_FALL, P_RISING, P_LAND, P_CLASH, P_STRIKE, P_CALM, P_PEACE, P_COUP };
+void press(int kind, int a, int b, int town, float n = 1);
+void voices();
+string answerMsg(int id, int opt);
+string leaderName(int n), leaderRole(int n);
+
 // the sea
 void startFleets();
 void navyTick();
@@ -546,6 +590,34 @@ bool sameMarket(int a, int b);
 string joinMarket(int n, int b), inviteMarket(int n, int b, int o), foundMarket(int n, int o, const string& name);
 void leaveMarket(int n, int b, bool out = false);
 
+// the whole war, day by day
+struct ReplayDot {
+  int id;
+  uint16_t x, y;
+  uint8_t nat, icon;
+};
+struct ReplayNews {
+  string t;
+  V2 p;
+  bool mine = false;
+};
+struct ReplayDay {
+  int day = 0;
+  vector<uint32_t> runs;  // first cell, then owner and length
+  vector<uint16_t> wars;
+  vector<ReplayDot> dots;
+  vector<std::array<float, 3>> hits;
+  vector<ReplayNews> news;
+};
+struct Replay {
+  int first = 0;
+  vector<uint32_t> base;
+  vector<ReplayDay> days;
+  ReplayDay now;
+};
+extern Replay rec;
+void recStart(), recDay(), recCell(int c), recPause(bool p), recHit(V2 p, int kind), recNews(const string& t, V2 p, bool mine);
+
 struct FactionSpec {
   string name;
   Flag flag;
@@ -565,6 +637,14 @@ void paint(V2 p, float r, int n);
 void playAs(int n);
 bool saveGame(const string& f);
 bool loadGame(const string& f, string& err);
+struct WorldCard {  // the label on a world somebody shared
+  string title, by, about, date;
+  vector<string> sides;
+  string file;
+};
+bool shareWorld(const string& f, const WorldCard& c);
+bool readCard(const string& f, WorldCard& c);
+bool loadWorldFile(const string& f, string& err);
 
 inline float siegeTicks(int t) {
   auto& s = G.ts[t];

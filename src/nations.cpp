@@ -51,6 +51,7 @@ void say(const string& t, int k, V2 p, std::initializer_list<int> who) {
   bool me = false;
   for (int w : who) me |= w >= 0 && w == G.player;
   G.log.push_back({G.tick, t, (uint8_t)k, p, me});
+  if (k >= 3) recNews(t, p, me);
   if (G.log.size() > 400) G.log.erase(G.log.begin(), G.log.begin() + 100);
 }
 static float hist(int a, int b) { return G.hist[K(a, b)]; }
@@ -308,6 +309,11 @@ void newGame(int player, float aggr, const Scenario* sc) {
     int ab = std::max(c.seq[1] > 0 ? 1 : 0, std::min<int>(12, (c.seq[1] + 3) / 4));
     for (int i = 0; i < ab && i < (int)pl.size(); i++) G.ts[pl[i * 3 % pl.size()]].b[B_AIRBASE] = 2;
     G.ts[c.cap].b[B_CIV] = 1;
+    if (year() >= 1960 && !c.kind) {  // missiles and guns round the places that matter
+      int lv = c.code == "ISR" ? 3 : c.seq[1] > 12 ? 2 : c.seq[1] > 1 ? 1 : 0;
+      G.ts[c.cap].b[B_RAIL] = (uint8_t)lv;
+      for (int i = 0; i < std::min((int)pl.size(), lv * 3); i++) G.ts[pl[i]].b[B_RAIL] = (uint8_t)std::max(1, lv - 1);
+    }
     for (int k = 0; k < nb; k++) {
       float r = rnd();
       int ti = c.q > .95f ? (r < .3f    ? 1
@@ -391,6 +397,7 @@ void newGame(int player, float aggr, const Scenario* sc) {
   }
   startTradeBlocs();
   startFleets();
+  recStart();
   if (player >= 0) supplyNet(player);
 }
 
@@ -521,6 +528,8 @@ string declareWar(int a, int b, bool quiet) {
     if (c != a && c != b && G.nat[c].alive)
       addHist(c, a, (cb ? -1.f : -4.f) - (hist(c, b) > 25 ? 8 : 0) + (hist(c, b) < -35 ? 7 : 0));
   G.tension = std::min(100.f, G.tension + 1.5f + std::sqrt(power(b)) * .12f);
+  endClash(a, b, true);
+  press(P_WAR, a, b, G.nat[b].cap);
   say(A.name + " declared war on " + G.nat[b].name, 3, W.node[G.nat[b].cap], {a, b});
   for (int c : wouldJoin(a, b)) {
     if (c == G.player)
@@ -731,6 +740,7 @@ void makePeace(int id, Terms t, int by) {
                          ? G.keepNote ? "with everyone holding the ground they stood on" : "with everyone back where they started"
                      : t == PUPPET ? "with " + G.nat[op[0]].name + " as a puppet of " + G.nat[by].name
                                    : "with " + G.nat[win[0]].name + " keeping what it took";
+  if (w.A.size() && w.B.size()) press(P_PEACE, w.A[0], w.B[0], G.nat[w.B[0]].cap);
   say("The " + w.name + " ended " + res, 4, W.node[G.nat[w.B[0]].cap], {w.A[0], w.B[0], by});
   sendHome();
 }
@@ -860,6 +870,7 @@ void warCheck() {
       if (!own) die(n);
       continue;
     }
+    press(P_FALL, v, n, c.cap);
     say(c.name + " surrendered to " + G.nat[v].name, 3, W.node[c.cap], {n, v});
     if (v == G.player)
       ask(3, v, n, -1, c.name + " surrenders", "What happens to the country?",
@@ -1044,6 +1055,13 @@ void answer(int id, int opt) {
         N.happy[WORKERS] = clampv(N.happy[WORKERS] + f[4], 0.f, 1.f);
         N.happy[MILITARY] = clampv(N.happy[MILITARY] + f[5], 0.f, 1.f);
         if (N.money < 0) N.debt -= N.money, N.money = 0;
+      }
+      break;
+    case 8:
+      if (auto* c = clashOf(n, a.from)) {
+        if (opt == 1) c->autoHit = true;
+        if (opt < 2) hitBack(n, a.from, .8f);
+        if (opt == 3) declareWar(n, a.from, true);
       }
       break;
     case 7:
@@ -1667,7 +1685,10 @@ void aiThink(int n) {
     float r = power(n) / std::max(1.f, d) * (1 - op / 200) * (inWar(o) ? 1.3f : 1);
     if (r > bs) bs = r, b = o;
   }
-  if (b >= 0) declareWar(n, b);
+  if (b >= 0)
+    declareWar(n, b);
+  else
+    aiClash(n);
 }
 static void aiAir(int n) {
   for (auto& s : G.squads)
@@ -1696,6 +1717,8 @@ void daily() {
   politics();
   int d = G.day();
   datedEvents();
+  clashes();
+  voices();
   static int seen = 0;
   if (seen != year()) {
     int was = seen;
@@ -1721,6 +1744,7 @@ void daily() {
   events();
   G.tension = std::max(0.f, G.tension * .9975f - .01f);
   removeDead();
+  recDay();
   if (G.day() % 20 == 0)
     for (auto& c : G.nat)
       for (auto& [o, day] : c.claim) (void)o, (void)day;
@@ -1756,7 +1780,9 @@ struct Ar {
   FILE* f;
   bool out;
   bool ok = true;
+  size_t left = ~size_t(0);  // when reading: bytes still in the file, so a bad count can't ask for the moon
   void raw(void* p, size_t n) {
+    if (!out && ok && n <= left && left != ~size_t(0)) left -= n;
     if (n && ok && (out ? fwrite(p, 1, n, f) : fread(p, 1, n, f)) != n) ok = false;
   }
   template <class T>
@@ -1766,7 +1792,7 @@ struct Ar {
   void io(string& s) {
     uint32_t n = (uint32_t)s.size();
     raw(&n, 4);
-    if (n > 1u << 24) {
+    if (n > 1u << 24 || (!out && n > left)) {
       ok = false;
       return;
     }
@@ -1777,7 +1803,7 @@ struct Ar {
   void io(vector<T>& v) {
     uint32_t n = (uint32_t)v.size();
     raw(&n, 4);
-    if (n > 1u << 28) {
+    if (n > 1u << 28 || (!out && n > left)) {
       ok = false;
       return;
     }
@@ -1871,6 +1897,58 @@ struct Ar {
     io(b.tag);
     io(b.col);
     io(b.m);
+  }
+  void io(ReplayNews& n) {
+    io(n.t);
+    io(n.p);
+    io(n.mine);
+  }
+  void io(ReplayDay& d) {
+    io(d.day);
+    io(d.runs);
+    io(d.wars);
+    io(d.dots);
+    io(d.hits);
+    io(d.news);
+  }
+  void io(Replay& r) {
+    io(r.first);
+    io(r.base);
+    io(r.days);
+  }
+  void io(WorldCard& c) {
+    io(c.title);
+    io(c.by);
+    io(c.about);
+    io(c.date);
+    io(c.sides);
+  }
+  void io(Paper& p) {
+    io(p.id);
+    io(p.tick);
+    io(p.a);
+    io(p.b);
+    io(p.kind);
+    io(p.at);
+    io(p.paper);
+    io(p.head);
+    io(p.sub);
+    io(p.body);
+    io(p.mine);
+    io(p.seen);
+  }
+  void io(Msg& m) {
+    io(m.id);
+    io(m.day);
+    io(m.from);
+    io(m.vs);
+    io(m.kind);
+    io(m.text);
+    io(m.opts);
+    io(m.act);
+    io(m.done);
+    io(m.seen);
+    io(m.said);
   }
   void io(Fleet& f) {
     io(f.id);
@@ -2001,6 +2079,9 @@ struct Ar {
     io(g.tblocs);
     io(g.fleets);
     io(g.landings);
+    io(g.clashes);
+    io(g.papers);
+    io(g.msgs);
     io(g.hist);
     io(g.ally);
     io(g.trade);
@@ -2051,13 +2132,126 @@ struct Ar {
     }
   }
 };
+// A file from a stranger can say anything, so nothing in it is used as an index until it has been checked.
+static bool sane(Game& g) {
+  int N = (int)g.nat.size(), E = (int)W.edge.size();
+  if (N < 1 || N > MAXN || g.ts.size() != (size_t)W.NT || g.own.size() != W.area.size() || g.player >= N || g.player < -1)
+    return false;
+  size_t M = size_t(MAXN) * MAXN;
+  if (g.hist.size() != M || g.ally.size() != M || g.trade.size() != M || g.pact.size() != M) return false;
+  if (g.y0 < 1 || g.y0 > 9999 || g.m0 < 1 || g.m0 > 12 || g.d0 < 1 || g.d0 > 31 || g.tick < 0 || g.tick > 50000000) return false;
+  auto nat = [&](int n) { return n >= 0 && n < N; };
+  auto natOr = [&](int n) { return n >= -1 && n < N; };
+  auto town = [&](int t) { return t >= 0 && t < W.NT; };
+  auto node = [&](int v) { return v >= 0 && v < W.NN; };
+  auto num = [](float v) { return std::isfinite(v) && std::fabs(v) < 1e12f; };
+  auto spot = [&](V2 p) { return num(p.x) && num(p.y) && std::fabs(p.x) < 1e5f && std::fabs(p.y) < 1e5f; };
+  auto bns = [](const vector<uint8_t>& b) {
+    for (uint8_t x : b)
+      if (x >= BNN) return false;
+    return b.size() < 64;
+  };
+  for (size_t c = 0; c < g.own.size(); c++)
+    if ((g.own[c] == SEA) != (W.area[c] == SEA) || (g.own[c] != SEA && g.own[c] >= N)) return false;
+  for (auto& t : g.ts)
+    if (t.hold >= N || t.legal >= N || t.core >= N || !num(t.unrest) || !num(t.hit) || !num(t.siege)) return false;
+  auto joined = [&](int a, int b) {
+    for (auto& x : W.adj[a])
+      if (x.to == b) return true;
+    return false;
+  };
+  for (auto& u : g.units) {
+    if (!nat(u.nat) || !node(u.a) || u.e < -1 || u.e >= E || !bns(u.bns) || u.mode > ATTACK || !spot(u.p) || !num(u.hp) ||
+        !num(u.org) || !num(u.sup) || !num(u.t) || !num(u.xp) || !num(u.stop))
+      return false;
+    if (u.e >= 0 && W.edge[u.e].a != u.a && W.edge[u.e].b != u.a) return false;
+    if (u.e < 0 && u.a >= W.NT && u.path.empty()) return false;
+    int at = u.e < 0 ? u.a : W.edge[u.e].a == u.a ? W.edge[u.e].b : W.edge[u.e].a;
+    for (int v : u.path) {
+      if (!node(v) || !joined(at, v)) return false;
+      at = v;
+    }
+  }
+  for (auto& q : g.squads)
+    if (!nat(q.nat) || q.kind > 3 || q.base < -1 || q.base >= W.NT || q.target < -1 ||
+        (q.mission == M_STRIKE && q.target >= W.NT) || q.mission > M_INTERDICT || !num(q.planes) || !num(q.ready))
+      return false;
+  for (auto& w : g.wars) {
+    if (w.A.empty() || w.B.empty()) return false;
+    for (auto* s : {&w.A, &w.B})
+      for (int n : *s)
+        if (!nat(n)) return false;
+    for (auto& [n, d] : w.dead)
+      if (!nat(n)) return false;
+  }
+  for (auto& b : g.blocs)
+    for (int n : b.m)
+      if (!nat(n)) return false;
+  for (auto& b : g.tblocs)
+    for (int n : b.m)
+      if (!nat(n)) return false;
+  for (auto& f : g.fleets) {
+    if (!nat(f.nat) || f.job > J_SHELL || f.target < -1 || f.target >= W.NT || f.home < -1 || f.home >= W.NT || !spot(f.p) ||
+        !spot(f.goal) || !num(f.ships) || !num(f.org))
+      return false;
+    for (int v : f.path)
+      if (!node(v)) return false;
+  }
+  for (auto& l : g.landings)
+    if (!nat(l.nat) || !town(l.port) || !town(l.town) || W.link[l.port].empty() || W.link[l.town].empty()) return false;
+  for (auto& c : g.clashes)
+    if (!nat(c.a) || !nat(c.b) || !num(c.heat)) return false;
+  for (auto& p : g.papers)
+    if (!natOr(p.a) || !natOr(p.b) || !spot(p.at)) return false;
+  for (auto& m : g.msgs)
+    if (!nat(m.from) || !natOr(m.vs) || m.opts.size() != m.act.size() || m.said >= (int)m.opts.size()) return false;
+  for (auto& d : g.dated)
+    if (!natOr(d.a) || !natOr(d.b) || !natOr(d.c)) return false;
+  for (auto& n : g.nat) {
+    if (!town(n.cap) || !natOr(n.lord) || !natOr(n.host) || !natOr(n.sponsor) || n.kind > MILITANT || n.ideo >= IDEON ||
+        n.res < -1 || n.res > 5 || n.flag > 4000)
+      return false;
+    if (n.custom.layout > 20 || n.custom.emblem > 20 || n.draft > 3) return false;
+    for (auto p : n.pol)
+      if (p > 2) return false;
+    for (auto& f : n.figs)
+      if (f.role > 5 || f.cls < 0 || f.cls >= CLSN || f.wantPol < 0 || f.wantPol >= POLN || f.wantOpt < 0 || f.wantOpt > 2)
+        return false;
+    for (auto& l : n.lines)
+      if (l.eq >= EQN || l.fac < 0 || l.fac > 100000) return false;
+    for (auto& t : n.temps)
+      if (!bns(t.bns)) return false;
+    if (n.temps.empty() && n.alive) return false;
+    for (auto& s : n.sites)
+      if (!town(s.town) || s.kind >= BUILDN) return false;
+    for (auto& t : n.train)
+      if (!town(t.town) || !bns(t.t.bns)) return false;
+    for (auto& [o, d] : n.claim)
+      if (!nat(o)) return false;
+    if (!num((float)n.money) || !num(n.oil) || !num(n.steel) || !num(n.men) || !num(n.navy) || !num(n.stab)) return false;
+  }
+  return true;
+}
+static bool saneTape(const Replay& r) {
+  size_t n = 0;
+  for (uint32_t v : r.base) n += v & 65535;
+  if (n != W.area.size()) return false;
+  for (auto& d : r.days) {
+    if (d.runs.size() & 1) return false;
+    for (size_t i = 0; i + 1 < d.runs.size(); i += 2)
+      if (d.runs[i] + size_t(d.runs[i + 1] & 65535) > n) return false;
+  }
+  return true;
+}
+constexpr uint32_t SAVEV = 0x464C5334, SHAREV = 0x464C5731;
 bool saveGame(const string& f) {
   FILE* h = fopen((f + ".tmp").c_str(), "wb");
   if (!h) return false;
   Ar a{h, true};
-  uint32_t v = 0x464C5333;
+  uint32_t v = SAVEV;
   a.io(v);
   a.io(G);
+  a.io(rec);
   bool ok = a.ok;
   fclose(h);
   if (!ok) return false;
@@ -2071,15 +2265,25 @@ bool loadGame(const string& f, string& err) {
     return false;
   }
   Ar a{h, false};
+  fseek(h, 0, SEEK_END);
+  a.left = (size_t)ftell(h);
+  rewind(h);
   uint32_t v = 0;
   a.io(v);
   Game g;
-  if (v == 0x464C5333) a.io(g);
+  Replay tape;
+  if (v == SHAREV) {
+    WorldCard c;
+    a.io(c);
+    a.io(v);
+  }
+  if (v == SAVEV) a.io(g), a.io(tape);
   fclose(h);
-  if (v != 0x464C5333 || !a.ok || g.ts.size() != (size_t)W.NT) {
-    err = "That save is from another version or is damaged";
+  if (v != SAVEV || !a.ok || !sane(g)) {
+    err = "That file is from another version or is damaged";
     return false;
   }
+  bool keep = !tape.days.empty() && saneTape(tape);
   G = std::move(g);
   auto& [tn, tv, to] = a.towns;
   for (int t = 0; t < W.NT; t++) {
@@ -2098,5 +2302,45 @@ bool loadGame(const string& f, string& err) {
   dirtyBlocks.clear();
   supplyLines.clear();
   if (G.player >= 0) supplyNet(G.player);
+  recStart();
+  if (keep) rec = std::move(tape);
   return true;
 }
+bool shareWorld(const string& f, const WorldCard& card) {
+  FILE* h = fopen(f.c_str(), "wb");
+  if (!h) return false;
+  Ar a{h, true};
+  uint32_t v = SHAREV;
+  WorldCard c = card;
+  Replay none;
+  int me = G.player;
+  a.io(v);
+  a.io(c);
+  v = SAVEV;
+  a.io(v);
+  G.player = -1;
+  a.io(G);
+  a.io(none);
+  G.player = me;
+  fclose(h);
+  return a.ok;
+}
+bool readCard(const string& f, WorldCard& c) {
+  FILE* h = fopen(f.c_str(), "rb");
+  if (!h) return false;
+  Ar a{h, false};
+  fseek(h, 0, SEEK_END);
+  a.left = (size_t)ftell(h);
+  rewind(h);
+  uint32_t v = 0;
+  a.io(v);
+  if (v == SHAREV) a.io(c);
+  fclose(h);
+  c.file = f;
+  if (c.title.size() > 80) c.title.resize(80);
+  if (c.by.size() > 40) c.by.resize(40);
+  if (c.about.size() > 600) c.about.resize(600);
+  if (c.sides.size() > 12) c.sides.resize(12);
+  return v == SHAREV && a.ok;
+}
+bool loadWorldFile(const string& f, string& err) { return loadGame(f, err); }

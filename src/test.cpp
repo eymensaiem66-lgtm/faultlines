@@ -99,6 +99,58 @@ int main(int c, char** v) {
     duel("RUS", "UKR");
     duel("BRA", "PRY");
   }
+  if (which == 8) {  // strikes below the level of war, and the press that covers them
+    newGame(typeIdx(c > 2 ? v[2] : "ISR"), 1);
+    int a = G.player, b = typeIdx(c > 3 ? v[3] : "IRN"), days = c > 4 ? atoi(v[4]) : 120;
+    G.aiWars = c > 5;
+    if (!G.aiWars) puts(startClash(b, a).c_str());
+    std::map<string, int> n;
+    run("clash", days, [&](int d) {
+      if (d % 10 == 9)
+        for (auto& x : G.clashes)
+          printf("  d%d %s-%s heat %.0f %s hits %d/%d dealt %.1f/%.1f\n", d + 1, G.nat[x.a].name.c_str(), G.nat[x.b].name.c_str(),
+                 x.heat, clashStep(x), x.hits[0], x.hits[1], x.dealt[0], x.dealt[1]);
+    });
+    for (auto& l : G.log)
+      if (l.kind >= 3 || l.mine) printf("  %s: %s\n", dateStr(l.tick).c_str(), l.t.c_str());
+    for (auto& p : G.papers)
+      printf("\n%s, %s\n  %s\n  %s\n  %s\n", p.paper.c_str(), dateStr(p.tick).c_str(), p.head.c_str(), p.sub.c_str(),
+             p.body.c_str());
+    for (auto& m : G.msgs) printf("\n%s of %s: %s\n", leaderName(m.from).c_str(), G.nat[m.from].name.c_str(), m.text.c_str());
+    size_t z = rec.base.size() * 4;
+    for (auto& d : rec.days) z += d.runs.size() * 4 + d.dots.size() * sizeof(ReplayDot);
+    string e;
+    printf("\ntape %zu days %.1f MB, save %d load %d %s\n", rec.days.size(), z / 1e6, saveGame("/tmp/t.sav"),
+           loadGame("/tmp/t.sav", e), e.c_str());
+    printf("after load %zu days\n", rec.days.size());
+    WorldCard k;
+    k.title = "Test";
+    printf("share %d ", shareWorld("/tmp/t.flworld", k));
+    printf("read %d %s load %d\n", readCard("/tmp/t.flworld", k), k.title.c_str(), loadWorldFile("/tmp/t.flworld", e));
+    vector<uint8_t> raw;
+    FILE* f = fopen("/tmp/t.flworld", "rb");
+    for (int ch; (ch = fgetc(f)) != EOF;) raw.push_back((uint8_t)ch);
+    fclose(f);
+    int bad = 0, ran = 0;
+    srand(5);
+    for (int i = 0; i < 60; i++) {  // damage it every way we can think of: it must refuse, never crash
+      auto q = raw;
+      if (i % 3 == 0)
+        q.resize(rand() % q.size());
+      else
+        for (int j = 0; j < 1 + i / 12; j++)
+          q[rand() % std::min<size_t>(q.size(), i % 3 == 1 ? 900000 : q.size())] = (uint8_t)rand();
+      f = fopen("/tmp/t2.flworld", "wb");
+      fwrite(q.data(), 1, q.size(), f);
+      fclose(f);
+      if (loadWorldFile("/tmp/t2.flworld", e)) {
+        ran++;
+        for (int j = 0; j < 40; j++) step();
+      } else
+        bad++;
+    }
+    printf("damaged files: %d refused, %d loaded and ran\n", bad, ran);
+  }
   if (which == 7) {  // the sea: who fights, who lands, who starves
     const Scenario* sc = nullptr;
     for (auto& s : scenarios)

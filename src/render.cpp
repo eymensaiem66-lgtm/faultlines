@@ -1,4 +1,5 @@
 #include "render.h"
+#include "imgui.h"
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -143,7 +144,7 @@ void main(){
   vec3 z;if(uMode>3.5){vec3 y=lut(A,2).rgb;if(uMode>4.5){vec4 t=texture(uY,vec2((w.x+j.x)/3600.,(w.y+j.y-uW.x)/uW.y));if(t.a>.02)y=t.rgb/t.a;}z=mix(vec3(lu),c,.25)*.55;z=mix(z,y*(.62+.75*min(lu,.6)),.80);}
   else if(uMode>.5&&uMode<1.5){z=mix(c,na.rgb*(.30+1.05*min(lu,.62)),.60);}
   else if(uMode>1.5){z=mix(vec3(lu*.35+.03),na.rgb,.55);}
-  else{vec3 dk=c*vec3(.40,.365,.34)+vec3(.012,.009,.007);z=k<.5?c*vec3(1.08,1.06,1.03):k<1.5?mix(c*vec3(.90,.38,.31),vec3(.38,.075,.06),.32):k<2.5?mix(c*vec3(.45,.60,.85),vec3(.05,.13,.27),.34):k<3.5?mix(c*vec3(.55,.52,.24),vec3(.24,.19,.03),.40):k<4.5?dk:mix(c,na.rgb*(.30+1.05*min(lu,.62)),.34);z=mix(c,z,uDim);}
+  else{vec3 dk=c*vec3(.40,.365,.34)+vec3(.012,.009,.007);z=k<.5?c*vec3(1.08,1.06,1.03):k<1.5?mix(c*vec3(.90,.38,.31),vec3(.38,.075,.06),.32):k<2.5?mix(c*vec3(.45,.60,.85),vec3(.05,.13,.27),.34):k<3.5?mix(c*vec3(.55,.52,.24),vec3(.24,.19,.03),.40):k<4.5?dk:k<5.5?mix(c,na.rgb*(.30+1.05*min(lu,.62)),.34):mix(c*vec3(.95,.62,.28),vec3(.42,.20,.03),.36);z=mix(c,z,uDim);}
   c=mix(c,z,land);
   if(uBord>.5&&B!=65535u&&land>.35){float wd=uZ>3.?1.15:.75;if(war){c*=mix(1.,.55,smoothstep(15.,0.,px)*.85);float dts=step(0.,sin(gl_FragCoord.x*.80)*sin(gl_FragCoord.y*.80)+.16);c=mix(c,vec3(1.,.985,.94),smoothstep(2.9,1.9,px)*mix(1.,dts,smoothstep(2.,6.,uZ)));}
    else{c=mix(c,na.rgb*.55,smoothstep(7.,0.,px)*.35);c=mix(c,vec3(.03),smoothstep(wd+1.3,wd+.2,px)*.62);c=mix(c,vec3(.95,.93,.88),smoothstep(wd,.1,px)*(uZ>3.?.80:.62));}}
@@ -312,6 +313,54 @@ unsigned loadTexture(const string& f, int* w, int* h) {
   return t;
 }
 
+unsigned spriteTexture(int kind) {
+  const int n = 128;
+  vector<uint8_t> d(n * n * 4, 255);
+  auto h = [](int x, int y) {
+    uint32_t k = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u;
+    k = (k ^ k >> 13) * 1274126177u;
+    return ((k ^ k >> 16) & 65535) / 65535.f;
+  };
+  auto noise = [&](float x, float y) {
+    int i = (int)std::floor(x), j = (int)std::floor(y);
+    float a = x - i, b = y - j;
+    a = a * a * (3 - 2 * a), b = b * b * (3 - 2 * b);
+    return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b;
+  };
+  for (int y = 0; y < n; y++)
+    for (int x = 0; x < n; x++) {
+      float u = (x + .5f) / n * 2 - 1, v = (y + .5f) / n * 2 - 1, r = std::sqrt(u * u + v * v), a;
+      if (kind == 0)
+        a = std::pow(std::max(0.f, 1 - r), 2.2f);
+      else if (kind == 1) {
+        float f = noise(u * 3 + 9, v * 3 + 9) * .55f + noise(u * 7 + 31, v * 7) * .3f + noise(u * 15, v * 15 + 50) * .15f;
+        a = clampv((1.02f - r - (1 - f) * .62f) * 2.6f, 0.f, 1.f) * (.55f + .45f * f);
+        uint8_t c = uint8_t(255 * (.72f + .28f * clampv(f * 1.2f - v * .25f, 0.f, 1.f)));
+        d[(y * n + x) * 4] = d[(y * n + x) * 4 + 1] = d[(y * n + x) * 4 + 2] = c;
+      } else {
+        float k = (r - .86f) / .09f;
+        a = std::exp(-k * k) + (r < .86f ? .18f * r * r : 0);
+      }
+      d[(y * n + x) * 4 + 3] = uint8_t(255 * clampv(a, 0.f, 1.f));
+    }
+  GLuint t = mkTex(GL_LINEAR);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, n, n, 0, GL_RGBA, GL_UNSIGNED_BYTE, d.data());
+  glGenerateMipmap(GL_TEXTURE_2D);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  return t;
+}
+void blendAdd(ImDrawList* d, bool on) {
+  if (on)
+    d->AddCallback([](const ImDrawList*, const ImDrawCmd*) { glBlendFunc(GL_SRC_ALPHA, GL_ONE); }, nullptr);
+  else
+    d->AddCallback(
+        [](const ImDrawList*, const ImDrawCmd*) {
+          glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        },
+        nullptr);
+}
+
 /* ---------- lines draped on the ground ---------- */
 static void setLines(const string& name, vector<Seg>& v) {
   auto key = [](const Seg& s) { return int(s.x0 / PAD) * 1000 + int((s.y0 + 3000) / PAD); };
@@ -415,7 +464,7 @@ void refreshColours() {
     auto& c = G.nat[i];
     for (int k = 0; k < 3; k++) d[i * 4 + k] = uint8_t(clampv(c.col[k], 0.f, 1.f) * 255);
     d[i * 4 + 3] = 255;
-    int cl = me < 0 ? 5 : i == me ? 0 : atWar(me, i) ? 1 : friendly(me, i) ? 2 : 4;
+    int cl = me < 0 ? 5 : i == me ? 0 : atWar(me, i) ? 1 : clashOf(me, i) ? 6 : friendly(me, i) ? 2 : 4;
     if (cl == 4 && pw)
       for (int j = 0; j < N; j++)
         if (atWar(me, j) && atWar(i, j)) cl = 3;
@@ -687,6 +736,88 @@ void draw(const Cam& c, const MapStyle& s) {
   glDisable(GL_DEPTH_TEST);
   glBindVertexArray(0);
   glActiveTexture(GL_TEXTURE0);
+}
+static GLuint cFbo = 0, cTex = 0, cDep = 0;
+static int cW = 0, cH = 0;
+void canvas(int w, int h) {
+  if (!w) {
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return;
+  }
+  if (w != cW || h != cH) {
+    if (cFbo) glDeleteFramebuffers(1, &cFbo), glDeleteTextures(1, &cTex), glDeleteRenderbuffers(1, &cDep);
+    cW = w, cH = h;
+    cTex = mkTex(GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glGenRenderbuffers(1, &cDep);
+    glBindRenderbuffer(GL_RENDERBUFFER, cDep);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+    glGenFramebuffers(1, &cFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, cFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, cTex, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, cDep);
+  }
+  glBindFramebuffer(GL_FRAMEBUFFER, cFbo);
+}
+void takeCanvas(vector<uint8_t>& d) {
+  d.resize(size_t(cW) * cH * 3);
+  glBindFramebuffer(GL_FRAMEBUFFER, cFbo);
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  glReadPixels(0, 0, cW, cH, GL_RGB, GL_UNSIGNED_BYTE, d.data());
+}
+void showCanvas(int w, int h) {
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, cFbo);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+  glDisable(GL_SCISSOR_TEST);
+  glClearColor(.02f, .03f, .04f, 1);
+  glClear(GL_COLOR_BUFFER_BIT);
+  float k = std::min(float(w) / cW, float(h) / cH) * .92f;
+  int x = int(w - cW * k) / 2, y = int(h - cH * k) / 2;
+  glBlitFramebuffer(0, 0, cW, cH, x, y, x + int(cW * k), y + int(cH * k), GL_COLOR_BUFFER_BIT, GL_LINEAR);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+void freeTexture(unsigned t) { glDeleteTextures(1, &t); }
+unsigned newsPhoto(V2 at, float zoom, const MapStyle& st, int w, int h) {
+  int ow = SW, oh = SH;
+  Cam was = cam, c;
+  c.x = at.x, c.y = at.y, c.z = zoom, c.tilt = .5f;
+  MapStyle s = st;
+  s.supply = false;
+  canvas(w, h);
+  resize(w, h);
+  draw(c, s);
+  vector<uint8_t> d;
+  takeCanvas(d);
+  canvas(0, 0);
+  resize(ow, oh);
+  setCam(was);
+  vector<uint8_t> o(size_t(w) * h * 4);
+  uint32_t r = 991;
+  for (int y = 0; y < h; y++)
+    for (int x = 0; x < w; x++) {
+      const uint8_t* p = &d[(size_t(h - 1 - y) * w + x) * 3];
+      float l = (p[0] * .45f + p[1] * .42f + p[2] * .13f) / 255;
+      l = clampv(std::pow(l, .62f) * 1.28f - .04f, 0.f, 1.f);
+      r = r * 1664525u + 1013904223u;
+      float dots = (std::sin((x + y) * 1.57f) * std::sin((x - y) * 1.57f)) * .07f;
+      l = clampv(l + dots + ((r >> 24) / 255.f - .5f) * .10f, 0.f, 1.f);
+      uint8_t* q = &o[(size_t(y) * w + x) * 4];
+      q[0] = uint8_t(24 + l * 200), q[1] = uint8_t(23 + l * 190), q[2] = uint8_t(22 + l * 168), q[3] = 255;
+    }
+  GLuint t = mkTex(GL_LINEAR);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, o.data());
+  return t;
+}
+void saveArea(const string& f, int x, int y, int w, int h) {
+  x = clampv(x, 0, SW - 1), y = clampv(y, 0, SH - 1);
+  w = std::min(w, SW - x), h = std::min(h, SH - y);
+  if (w < 8 || h < 8) return;
+  vector<uint8_t> d(size_t(w) * h * 3);
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  glReadPixels(x, SH - y - h, w, h, GL_RGB, GL_UNSIGNED_BYTE, d.data());
+  stbi_flip_vertically_on_write(1);
+  stbi_write_png(f.c_str(), w, h, 3, d.data(), w * 3);
 }
 void screenshot(const string& f) {
   vector<uint8_t> d(size_t(SW) * SH * 3);

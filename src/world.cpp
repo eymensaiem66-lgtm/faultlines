@@ -235,6 +235,8 @@ bool loadWorld(const string& dir, string& err) {
     t.rough = f32();
     t.pop = f32();
     t.name = str();
+    if (t.name == "Derry" && std::fabs(t.p.x - 1599) < 6)
+      t.name = "Skibbereen";  // the map data picked a townland of the same name
     W.node.push_back(t.p);
   }
   int E = i32();

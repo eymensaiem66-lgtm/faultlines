@@ -1,5 +1,5 @@
 // Window, main loop and start-up. Run with --help to see the options used for testing.
-#include "ui.h"
+#include "fx.h"
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
 #include <cstdlib>
@@ -51,6 +51,10 @@ int main(int argc, char** argv) {
     fail("Can't load the map. " + err + "\nKeep the assets folder next to the game.");
     return 1;
   }
+  if (o.count("sounds")) {
+    snd::render(o["sounds"].c_str());
+    return 0;
+  }
   loadLayers(dir + "/assets");
   loadScenarios(dir + "/assets/scenarios");
   glfwSetErrorCallback([](int, const char* e) { fprintf(stderr, "%s\n", e); });
@@ -86,6 +90,10 @@ int main(int argc, char** argv) {
   float sx = 1, sy = 1;
   glfwGetWindowContentScale(win, &sx, &sy);
   ui::init(o.count("ui") ? (float)atof(o["ui"].c_str()) : clampv(sx, 1.f, 3.f), dir + "/assets", dir + "/saves");
+  glfwSetDropCallback(win, [](GLFWwindow*, int n, const char** f) {
+    for (int i = 0; i < n; i++) ui::dropped(f[i]);
+  });
+  if (!shot && !o.count("quiet")) snd::init();
   glfwSetScrollCallback(win, [](GLFWwindow*, double, double y) { ui::wheel((float)y); });
   ImGui_ImplGlfw_InitForOpenGL(win, true);
   ImGui_ImplOpenGL3_Init("#version 330");
@@ -96,6 +104,7 @@ int main(int argc, char** argv) {
   ui::cam.y = W.y0 + 560;
   ui::focus({2020, W.y0 + 560}, 2.6f);
   ui::cam.z = 2.6f;
+  if (o.count("quick")) ui::quickStart(atoi(o["quick"].c_str()));
   if (shot || o.count("play") || o.count("scenario")) {
     if (o.count("play")) {
       newGame(typeIdx(o["play"]), 1);
@@ -149,7 +158,32 @@ int main(int argc, char** argv) {
         }
     if (o.count("z")) ui::cam.z = (float)atof(o["z"].c_str());
     ui::focus({ui::cam.x, ui::cam.y}, ui::cam.z);
+    if (o.count("clash")) printf("clash: %s\n", startClash(typeIdx(o["clash"]), G.player).c_str());
+    if (o.count("strike")) {  // weapon:count:town, as many as you like with commas
+      string l = o["strike"];
+      for (size_t i = 0; i < l.size();) {
+        size_t j = l.find(',', i);
+        if (j == string::npos) j = l.size();
+        int wp = 4, ct = 6;
+        char tn[64] = "";
+        if (sscanf(l.substr(i, j - i).c_str(), "%d:%d:%63[^,]", &wp, &ct, tn) == 3)
+          for (int t = 0; t < W.NT; t++)
+            if (W.town[t].name == tn) {
+              G.freeAll = true;
+              printf("strike %s %s\n", tn, strike(G.player, wp, ct, W.node[t], -1).c_str());
+              break;
+            }
+        i = j + 1;
+      }
+    }
     if (o.count("mode")) ui::style.mode = atoi(o["mode"].c_str());
+    if (o.count("replay")) {  // format:length:look, and make the film straight away
+      int f = 0, l = 0, k = 0;
+      sscanf(o["replay"].c_str(), "%d:%d:%d", &f, &l, &k);
+      ui::replaySetup(f, l, k);
+      printf("replay %d\n", ui::openReplay());
+      if (o.count("film")) printf("film %d\n", ui::startFilm(o["film"]));
+    }
     if (o.count("layer")) ui::showLayer(atoi(o["layer"].c_str()));
     string l = o["win"];
     for (size_t i = 0; i < l.size();) {
@@ -160,6 +194,9 @@ int main(int argc, char** argv) {
     }
   }
   double last = glfwGetTime(), acc = 0;
+  float live = o.count("live") ? (float)atof(o["live"].c_str()) : 0;  // keep the clock running for this long before the picture
+  int every = o.count("every") ? atoi(o["every"].c_str()) : 0, film = 0;
+  if (live > 0 && o.count("speed")) ui::speed = atoi(o["speed"].c_str());
   int fr = 0;
   double t0 = last;
   static const float sp[] = {0, 1.5f, 5, 12, 30, 70};
@@ -188,18 +225,53 @@ int main(int argc, char** argv) {
       }
       ui::afterTicks();
     }
-    view::resize(W_, H_);
+    int fw = 0, fh = 0;
+    bool shoot = ui::filming(fw, fh);
+    if (shoot) dt = 1 / 30.f;
+    view::resize(shoot ? fw : W_, shoot ? fh : H_);
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
+    if (shoot) {
+      ImGui::GetIO().DisplaySize = {(float)fw, (float)fh};
+      ImGui::GetIO().DisplayFramebufferScale = {1, 1};
+    }
     ImGui::NewFrame();
-    ui::input(dt);
-    view::draw(ui::cam, ui::style);
+    if (ui::replaying)
+      ui::replayFrame(dt, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
+    else
+      ui::input(dt);
+    ui::prepare();
+    if (shoot) view::canvas(fw, fh);
+    view::draw(ui::shaken(), ui::style);
     ui::frame(dt);
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    if (shoot) {
+      static vector<uint8_t> px;
+      view::takeCanvas(px);
+      view::showCanvas(W_, H_);
+      ui::filmed(px.data());
+    } else
+      ui::afterDraw();
     if (shot) {
       fr++;
-      if (fr > 12 && !view::loading()) {
+      if (live > 0 && fr > 14 && !view::loading()) ui::paused = false;
+      int a_, b_;
+      if (ui::filming(a_, b_)) continue;
+      if (o.count("film")) {
+        printf("made %s\n", ui::replayFile().c_str());
+        break;
+      }
+      if (!ui::paused && live > 0) {
+        live -= dt;
+        if (every && film % every == 0) {
+          char n[32];
+          snprintf(n, 32, "%04d.png", film / every);
+          view::screenshot(o["shot"] + n);
+        }
+        film++;
+      }
+      if (fr > 12 && live <= 0 && !view::loading()) {
         static int hold_ = 0;
         if (++hold_ > 4) {
           view::screenshot(o["shot"]);

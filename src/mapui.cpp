@@ -1,5 +1,5 @@
 // Everything drawn on top of the ground: NATO symbols, names, battles, convoys and aircraft.
-#include "ui_int.h"
+#include "fx.h"
 namespace ui {
 static std::unordered_map<int, V2> smooth;
 static ImDrawList* dl;
@@ -189,6 +189,7 @@ ImU32 sideCol(int n, float a) {
   ImVec4 c = me < 0         ? ImVec4(.62f + G.nat[n].col[0] * .3f, .62f + G.nat[n].col[1] * .3f, .62f + G.nat[n].col[2] * .3f, a)
              : n == me      ? ImVec4(.52f, .80f, .98f, a)
              : atWar(me, n) ? ImVec4(.98f, .48f, .44f, a)
+             : clashOf(me, n)  ? ImVec4(.98f, .70f, .34f, a)
              : friendly(me, n) ? ImVec4(.62f, .72f, .96f, a)
                                : ImVec4(.70f, .86f, .64f, a);
   return ImGui::ColorConvertFloat4ToU32(c);
@@ -401,67 +402,6 @@ static void traffic(float dt) {
                           {m.x - ca * L * .4f - sa * w, m.y - sa * L * .4f + ca * w}, k);
       }
     }
-  for (auto& f : G.flights) {
-    if (!vis(f.p, 8)) continue;
-    if (f.kind >= 10) {
-      if (f.t <= 0) continue;
-      auto& q = smooth[-f.id];
-      if (!q.x) q = f.from;
-      q = q + (f.p - q) * std::min(1.f, dt * 6);
-      float whole = std::max(.01f, len(f.to - f.from)), done = clampv(len(q - f.from) / whole, 0.f, 1.f);
-      bool high = f.kind == 14 || f.kind == 11;
-      float up = high ? std::sin(done * 3.14159f) * std::min(9.f, whole * .22f) : .25f;
-      V2 p = view::project(q, up),
-         o = view::project(q - (f.to - f.from) * (std::min(.12f, done)),
-                           high ? std::sin(std::max(0.f, done - .12f) * 3.14159f) * std::min(9.f, whole * .22f) : .25f);
-      V2 d = p - o;
-      float l = std::max(.01f, len(d));
-      d = d * (1 / l);
-      float s = (f.kind == 11 ? 4.5f : f.kind == 12 ? 6 : 8) * S;
-      ImU32 k = sideCol(f.nat, 1);
-      for (int i = 0; i < 6; i++)
-        dl->AddLine(iv(o + d * (l * i / 6)), iv(o + d * (l * (i + 1) / 6)), IM_COL32(255, 226, 190, 22 + 26 * i),
-                    (1 + i * .22f) * S);
-      auto P = [&](float x, float y) { return ImVec2(p.x + (d.x * x - d.y * y) * s, p.y + (d.y * x + d.x * y) * s); };
-      if (f.kind == 12)
-        dl->AddTriangleFilled(P(1, 0), P(-.7f, .8f), P(-.7f, -.8f), k);
-      else
-        dl->AddQuadFilled(P(1.1f, 0), P(.2f, .3f), P(-1, .3f), P(-1, -.3f), k),
-            dl->AddTriangleFilled(P(1.1f, 0), P(-1, -.3f), P(.2f, -.3f), k);
-      dl->AddCircleFilled(P(-1.1f, 0), 1.8f * S, IM_COL32(255, 190, 90, 255), 8);
-      continue;
-    }
-    auto& q = smooth[-f.id];
-    if (!q.x || len(q - f.p) > 60)
-      q = f.p;
-    else
-      q = q + (f.p - q) * std::min(1.f, dt * 3);
-    V2 p = view::project(q, 1);
-    float s = (f.kind == 3 ? 11 : f.kind == 2 ? 7 : 8.5f) * S, c = std::cos(f.ang), n = std::sin(f.ang);
-    auto P = [&](float x, float y) { return ImVec2(p.x + (c * x - n * y) * s, p.y + (n * x + c * y) * s); };
-    ImU32 k = sideCol(f.nat, 1);
-    dl->AddLine(P(-1, 0), P(-4, 0), IM_COL32(255, 255, 255, 70), 1.5f * S);
-    dl->AddTriangleFilled({P(1.15f, 0).x + 2, P(1.15f, 0).y + 5}, {P(-.7f, .85f).x + 2, P(-.7f, .85f).y + 5},
-                          {P(-.7f, -.85f).x + 2, P(-.7f, -.85f).y + 5}, IM_COL32(0, 0, 0, 80));
-    if (f.kind == 2) {
-      dl->AddLine(P(.8f, 0), P(-1, 0), k, 2.4f * S);
-      float t = (float)ImGui::GetTime() * 18;
-      dl->AddLine({p.x + std::cos(t) * s, p.y + std::sin(t) * s}, {p.x - std::cos(t) * s, p.y - std::sin(t) * s}, k, 1.2f * S);
-    } else {
-      dl->AddTriangleFilled(P(1.15f, 0), P(-.7f, .85f), P(-.4f, 0), k);
-      dl->AddTriangleFilled(P(1.15f, 0), P(-.4f, 0), P(-.7f, -.85f), k);
-    }
-  }
-  for (auto& b : G.booms) {
-    b.t -= dt * 1.4f;
-    if (vis(b.p, 2) && cam.z > 2 && b.t > 0) {
-      V2 p = view::project(b.p);
-      float k = 1 - clampv(b.t / 1.6f, 0.f, 1.f), r = (5 + 18 * k) * S * (b.kind ? .6f : 1);
-      dl->AddCircleFilled(iv(p), r, IM_COL32(255, 190, 90, int(150 * (1 - k))));
-      dl->AddCircle(iv(p), r * 1.25f, IM_COL32(255, 240, 210, int(190 * (1 - k))), 0, 1.5f);
-    }
-  }
-  G.booms.erase(std::remove_if(G.booms.begin(), G.booms.end(), [](const Boom& b) { return b.t <= 0; }), G.booms.end());
 }
 static void battles() {
   battleHover = -1;
@@ -472,14 +412,19 @@ static void battles() {
     bool mine = G.player < 0 || friendly(G.player, b.A.nat) || friendly(G.player, b.D.nat);
     V2 p = view::project(b.p, .1f);
     float r = (cam.z < 5 ? 6 : 10) * S, cut = b.r;
-    for (int i = 0; i < 5 && cam.z > 5; i++) {
+    for (int i = 0; i < 6 && cam.z > 5; i++) {
       float q = std::fmod(tm * (.7f + i * .13f) + b.id * .37f + i * .21f, 1.f),
             a = b.id * 1.7f + i * 2.1f + std::floor(tm * (.7f + i * .13f) + b.id * .37f + i * .21f) * 2.3f;
-      if (q < .35f) {
+      if (q < .30f && !paused) {
         float d = (.18f + .16f * (i % 3)) * cam.z;
-        dl->AddCircleFilled({p.x + std::cos(a) * d, p.y + std::sin(a) * d * .8f}, (2 + q * 12) * S,
-                            IM_COL32(255, 200, 110, int(200 * (1 - q / .35f))));
+        fx::flash(dl, {p.x + std::cos(a) * d, p.y + std::sin(a) * d * .8f}, (4 + q * 20) * S, 1 - q / .30f);
       }
+    }
+    static std::map<int, float> thump;
+    if (!paused && cam.z > 5) {
+      auto& t = thump[b.id];
+      if (tm > t) t = tm + .5f + std::fmod(b.id * .77f + tm, 1.6f), snd::play(snd::ARTY, b.p, .5f);
+      if (thump.size() > 400) thump.clear();
     }
     bool hv = std::hypot(mp.x - p.x, mp.y - p.y) < r * 1.4f && !ImGui::GetIO().WantCaptureMouse;
     if (hv) battleHover = b.id;
@@ -827,5 +772,6 @@ void drawMap(float dt) {
   if (showUnits) army(dt);
   if (showUnits) navyMap(dt);
   battles();
+  fx::draw(dl, dt, B);
 }
 }  // namespace ui

@@ -1,7 +1,8 @@
 // Windows, menus and mouse control. Overlay style: one key hides everything, every panel can be dragged anywhere.
-#include "ui_int.h"
+#include "fx.h"
 #include <GLFW/glfw3.h>
 #include <sys/stat.h>
+#include <filesystem>
 #ifdef _WIN32
 #include <direct.h>
 #endif
@@ -9,10 +10,13 @@ namespace ui {
 using namespace ImGui;
 Cam cam;
 MapStyle style;
-bool paused = true, menu = true, quit = false;
+bool paused = true, menu = true, quit = false, replaying = false;
 int speed = 2;
 float S = 1;
 ImFont *fBody, *fHead, *fBold;
+static ImFont *fMast, *fNews, *fPrint;
+static void loadPrefs();
+static void savePrefs();
 unsigned flagTex;
 float flagH = 540;
 const ImVec4 cGood(.47f, .78f, .49f, 1), cBad(.93f, .42f, .37f, 1), cGold(.95f, .76f, .36f, 1), cDim(.56f, .60f, .66f, 1),
@@ -20,7 +24,7 @@ const ImVec4 cGood(.47f, .78f, .49f, 1), cBad(.93f, .42f, .37f, 1), cGold(.95f, 
 int chipHover = -1, battleHover = -1, battleSel = -1, airShow = -1, overlay = 0;
 std::set<int> sel;
 bool showAll = false, showOrders = true, showUnits = true, boxing = false;
-static string saveDir;
+static string saveDir, assetDir;
 static bool hidden = false, helpOpen = false;
 enum Tool { T_NONE, T_BUILD, T_HOME, T_PAINT, T_GIVE, T_SPAWN, T_KILL, T_AIR, T_TRAIN, T_BASE, T_STRIKE, T_LAND, T_FLEET };
 static Tool tool = T_NONE;
@@ -28,6 +32,7 @@ static int toolArg = 0, selTown = -1, dip = -1, brushNat = 0;
 static float brushR = 1.2f;
 static string msg;
 static float msgT = 0;
+static bool paperPause = false, steps = true;
 static bool msgBad = false;
 static int layer = -1, likeWho = -1;
 static bool layerDirty = true;
@@ -50,6 +55,7 @@ static void tell(const string& s, bool bad = true) {
   msgT = 4.5f;
   msgBad = bad;
 }
+static void replayGo();
 static void res(const string& e, const string& ok = "") {
   if (!e.empty())
     tell(e);
@@ -86,6 +92,13 @@ static string cash(double v) {
     snprintf(b, 40, "%s$%.1fM", v < 0 ? "-" : "", a * 1000);
   return b;
 }
+Cam shaken() {
+  Cam c = cam;
+  float k = fx::shake * fx::shake * 9 * S / cam.z, t = style.time;
+  c.x += std::sin(t * 71) * k + std::sin(t * 113) * k * .5f;
+  c.y += std::cos(t * 83) * k;
+  return c;
+}
 void focus(V2 p, float z) {
   flyTo = p;
   fly = 1;
@@ -111,6 +124,7 @@ static bool mkdirs(const string& d) {
 void init(float sc, const string& assets, const string& saves) {
   S = sc;
   saveDir = saves;
+  assetDir = assets;
   mkdirs(saves);
   auto& io = GetIO();
   io.IniFilename = nullptr;
@@ -119,6 +133,10 @@ void init(float sc, const string& assets, const string& saves) {
   fBody = io.Fonts->AddFontFromFileTTF((assets + "/body.ttf").c_str(), 16 * S);
   fHead = io.Fonts->AddFontFromFileTTF((assets + "/head.ttf").c_str(), 17 * S);
   fBold = io.Fonts->AddFontFromFileTTF((assets + "/bold.ttf").c_str(), 20 * S);
+  fMast = io.Fonts->AddFontFromFileTTF((assets + "/mast.ttf").c_str(), 40 * S);
+  fNews = io.Fonts->AddFontFromFileTTF((assets + "/headline.ttf").c_str(), 40 * S);
+  fPrint = io.Fonts->AddFontFromFileTTF((assets + "/print.ttf").c_str(), 16 * S);
+  loadPrefs();
   io.FontDefault = fBody;
   int w, h;
   flagTex = view::loadTexture(assets + "/flags.png", &w, &h);
@@ -296,6 +314,9 @@ static void graph(const char* t, const vector<float>& v, float h = 64) {
 
 /* ---------- top bar ---------- */
 static void layerMenu();
+static void replayGo() {
+  if (!openReplay()) tell("Nothing to watch yet. Let a week go by first");
+}
 static void topBar() {
   float dw = GetIO().DisplaySize.x;
   PushStyleVar(ImGuiStyleVar_FramePadding, {8 * S, 6 * S});
@@ -305,7 +326,24 @@ static void topBar() {
                                   "Resources", "Economy",    "Politics", "Diplomacy", "Construction", "Formations",
                                   "Research",  "Statistics", "Factions", "Sandbox"};
     bool pl = playing();
+    // on a narrow window the less used ones move into "More"
+    float gap = GetStyle().ItemSpacing.x * 2,
+          room = dw - CalcTextSize("00 Mmm 0000  00:00").x - 6 * (CalcTextSize("5").x + gap) - 40 * S;
+    for (auto* n : names)
+      if (pl) room -= CalcTextSize(n).x + gap;
+    for (auto* n : {"World (0)", "Layers", "Map", "Game"}) room -= CalcTextSize(n).x + gap;
+    static const char* spare[] = {"Formations", "Statistics", "Resources",    "Research", "Factions",
+                                  "Logistics",  "Economy",    "Construction", "Navy"};
+    int fold = 0;
+    if (room < 0) room -= CalcTextSize("More").x + gap;
+    while (room < 0 && fold < 9) room += CalcTextSize(spare[fold++]).x + gap;
+    auto away = [&](const char* n) {
+      for (int i = 0; i < fold; i++)
+        if (!strcmp(spare[i], n)) return true;
+      return false;
+    };
     for (auto* n : names) {
+      if (away(n)) continue;
       bool f = !strcmp(n, "Factions") || !strcmp(n, "Sandbox") || !strcmp(n, "Statistics") || !strcmp(n, "Diplomacy");
       if (!pl && !f) continue;
       bool& o = on(n);
@@ -318,6 +356,25 @@ static void topBar() {
         PopStyleColor();
       else if (GetStyle().Colors[ImGuiCol_Text].x == cGold.x)
         PopStyleColor();
+    }
+    if (fold && BeginMenu("More")) {
+      for (int i = 0; i < fold; i++) MenuItem(spare[i], nullptr, &on(spare[i]));
+      EndMenu();
+    }
+    {
+      int nw = 0;
+      for (auto& m : G.msgs) nw += !m.done && m.opts.size() > 1;
+      string wl = nw ? "World (" + std::to_string(nw) + ")###world" : "World###world";
+      if (nw) PushStyleColor(ImGuiCol_Text, cGold);
+      bool op = BeginMenu(wl.c_str());
+      if (nw) PopStyleColor();
+      if (op) {
+        if (playing() && MenuItem("Messages")) open("Messages");
+        if (MenuItem("Newspapers")) open("Newspapers");
+        if (MenuItem("Watch your war back", "R")) replayGo();
+        if (MenuItem("Share this world")) open("Share this world");
+        EndMenu();
+      }
     }
     if (BeginMenu("Layers")) {
       layerMenu();
@@ -350,6 +407,17 @@ static void topBar() {
           tell(e);
       }
       if (MenuItem("Controls")) helpOpen = true;
+      Separator();
+      bool ch = false;
+      SetNextItemWidth(130 * S);
+      ch |= SliderFloat("Music", &snd::music, 0, 1, "");
+      SetNextItemWidth(130 * S);
+      ch |= SliderFloat("Sounds", &snd::effects, 0, 1, "");
+      ch |= Checkbox("Mute everything", &snd::mute);
+      ch |= Checkbox("Pause for front pages", &paperPause);
+      ch |= Checkbox("Show first steps", &steps);
+      if (ch) savePrefs();
+      Separator();
       if (MenuItem("Hide interface", "F1")) hidden = true;
       Separator();
       if (MenuItem("Main menu")) menu = true, paused = true;
@@ -357,7 +425,7 @@ static void topBar() {
       EndMenu();
     }
     string d = dateStr(G.tick, true);
-    float w = CalcTextSize("00 Mmm 0000  00:00").x + 7 * 30 * S + 40 * S;
+    float w = CalcTextSize("00 Mmm 0000  00:00").x + 6 * (CalcTextSize("5").x + gap) + 24 * S;
     if (GetCursorPosX() < dw - w) SetCursorPosX(dw - w);
     TextUnformatted(d.c_str());
     static const char* sp[] = {"II", "1", "2", "3", "4", "5"};
@@ -568,7 +636,7 @@ static void selPanel() {
     for (auto& [x, y] : c) s += (s.empty() ? "" : ",  ") + std::to_string(y) + " " + bnName(x);
     TextDisabled("%s", s.c_str());
   }
-  if (playing() && atWar(G.player, u.nat) && Button("Strike them")) armStrike();
+  if (playing() && canHit(G.player, u.nat) && Button("Strike them")) armStrike();
   if (u.nat == G.player && inWar(G.player) && seaLift(G.player) > 0) {
     if (Button("Land them on an enemy coast")) armLanding();
     tip("They march to a port, load, and storm the beach you pick. Your ships cover them.");
@@ -701,7 +769,21 @@ static void airWin() {
 }
 static int stW = 0, stN = 4, stAim = 0;
 static const int AIMS[] = {-1, 100, B_AIRBASE, B_FACTORY, B_DEPOT, B_RAIL, B_FORT};
+static V2 askAt;
+static int askFoe = -1;
 static void doStrike(V2 p) {
+  if (strikeFoe(G.player, p) < 0) {
+    int c = W.cell(p), o = c >= 0 && G.own[c] != SEA ? G.own[c] : -1;
+    if (o >= 0 && o != G.player && !canHit(G.player, o)) {
+      if (allied(G.player, o))
+        tell(G.nat[o].name + " is your ally");
+      else if (pacted(G.player, o))
+        tell("A truce or pact with " + G.nat[o].name + " still holds");
+      else
+        askAt = p, askFoe = o;
+      return;
+    }
+  }
   string e = strike(G.player, stW, stW == 0 ? std::min(stN, 20) : stN, p, AIMS[stAim]);
   if (e.empty())
     tell(stW == 0 ? "Aircraft are on their way" : string(strikeName(stW)) + " launched", false);
@@ -803,8 +885,38 @@ static void strikeWin() {
   if (Button(a ? "Click a target on the map (right-click to stop)###go" : "Pick a target###go", {-1, 32 * S}))
     tool = a ? T_NONE : T_STRIKE;
   PopStyleColor(2);
-  if (!inWar(G.player)) TextColored(cGold, "You can only strike countries you are at war with.");
+  TextDisabled("You can hit countries you aren't at war with. They will probably hit back.");
   TextDisabled("Air defence near the target shoots some of them down.");
+  End();
+}
+static void strikeAsk() {
+  if (askFoe < 0) return;
+  int o = askFoe;
+  auto d = GetIO().DisplaySize;
+  SetNextWindowPos({d.x / 2, d.y * .32f}, ImGuiCond_Always, {.5f, 0});
+  SetNextWindowSize({430 * S, 0});
+  PushFont(fHead, 0);
+  Begin("This is not a war yet", nullptr,
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+  PopFont();
+  flagName(o, 34);
+  PushTextWrapPos();
+  TextUnformatted(
+      "You aren't fighting them. Hit them now and the two of you start trading strikes: missiles and air raids both ways, with "
+      "no "
+      "armies crossing the border. It can burn out in a few weeks, or it can become a war.");
+  TextDisabled(canReach(o, G.player) ? "They have the weapons to reach you."
+                                     : "They don't seem to have anything that can reach you.");
+  PopTextWrapPos();
+  if (Button("Hit them")) {
+    string e = startClash(G.player, o);
+    res(e);
+    view::refreshColours();
+    askFoe = -1;
+    if (e.empty()) doStrike(askAt);
+  }
+  SameLine();
+  if (Button("Not now")) askFoe = -1;
   End();
 }
 static void drawAim() {
@@ -812,7 +924,9 @@ static void drawAim() {
   auto* d = GetForegroundDrawList();
   ImVec2 m = GetIO().MousePos;
   V2 w = view::unproject({m.x, m.y}), from;
-  bool foe = strikeFoe(G.player, w) >= 0, ok = false;
+  bool foe = strikeFoe(G.player, w) >= 0, ok = false, cold = false;
+  if (int c = W.cell(w); !foe && c >= 0 && G.own[c] != SEA && G.own[c] != G.player && !friendly(G.player, G.own[c]))
+    foe = cold = true;
   vector<int> ids;
   if (stW == 0) {
     ok = raidReady(G.player, w, &ids) > 0;
@@ -834,6 +948,7 @@ static void drawAim() {
   }
   string t = !foe       ? "Not at war here"
              : !ok      ? "Out of range"
+             : cold     ? "Not at war. This would start trading strikes"
              : stW == 0 ? std::to_string(std::min((int)ids.size(), stN)) + " squadrons can fly"
                         : std::to_string(stN) + " " + strikeName(stW);
   ImVec2 at = {m.x + r + 12 * S, m.y - 8 * S}, sz = fHead->CalcTextSizeA(15 * S, 1e9f, 0, t.c_str());
@@ -898,7 +1013,7 @@ static void sendFleets(V2 w, int t) {
           e = x;
       }
   if (ok)
-    G.booms.push_back({w, .5f, 1});
+    G.booms.push_back({w, .5f, 3});
   else if (!e.empty())
     tell(e);
 }
@@ -1116,7 +1231,7 @@ static void fleetPanel() {
       if (Button("Merge")) mergeFleets(vector<int>(selFleet.begin(), selFleet.end()));
       tip("They need to be close together.");
     }
-  } else if (playing() && atWar(G.player, f.nat) && Button("Strike them"))
+  } else if (playing() && canHit(G.player, f.nat) && Button("Strike them"))
     armStrike();
   End();
 }
@@ -1601,6 +1716,38 @@ static void polWin() {
   }
   End();
 }
+static void armStrike();
+static void clashCard(Clash& c) {
+  int P = G.player, s = c.a == P ? 0 : 1, o = s ? c.a : c.b;
+  bool mine = c.a == P || c.b == P;
+  PushID(&c);
+  if (!mine) {
+    flagName(c.a, 20);
+    SameLine();
+    TextDisabled(" and ");
+    SameLine();
+    flagName(c.b, 20);
+  } else
+    TextColored(cGold, "Trading strikes with %s, day %d", G.nat[o].name.c_str(), G.day() - c.since + 1);
+  bar(c.heat / 100,
+      c.heat > 77   ? ImVec4(.66f, .20f, .15f, 1)
+      : c.heat > 49 ? ImVec4(.62f, .36f, .14f, 1)
+                    : ImVec4(.45f, .40f, .18f, 1),
+      clashStep(c));
+  tip("How close this is to a full war. Every hit pushes it up and quiet days bring it down.");
+  if (mine) {
+    TextDisabled("We have hit them %d times, they have hit us %d times", c.hits[s], c.hits[1 - s]);
+    if (Button("Strike now")) armStrike();
+    SameLine();
+    if (Button("Offer to stop")) res(offerCalm(P, o), "Both sides have stopped"), view::refreshColours();
+    tip("They will only agree if they feel things are roughly even, and they like to have the last word.");
+    SameLine();
+    Checkbox("Always hit back", &c.autoHit);
+    tip("Your staff answer every strike in proportion without asking you.");
+  } else
+    TextDisabled("%d hits and %d hits", c.hits[0], c.hits[1]);
+  PopID();
+}
 static void dipWin() {
   if (!begin("Diplomacy", 540, 620)) return;
   int P = G.player;
@@ -1701,6 +1848,24 @@ static void dipWin() {
           act("Build a case for war", 6, "Takes 30 days. The world objects less when you attack.", "Your people have begun");
           SameLine();
           if (auto it = me().claim.find(dip); it != me().claim.end() && it->second <= G.day()) TextColored(cGood, "Case ready");
+          if (auto* c = clashOf(P, dip)) {
+            NewLine();
+            clashCard(*c);
+          } else {
+            PushStyleColor(ImGuiCol_Button, {.44f, .27f, .10f, 1});
+            PushStyleColor(ImGuiCol_ButtonHovered, {.60f, .37f, .14f, 1});
+            if (Button("Trade strikes")) {
+              string e = startClash(P, dip);
+              res(e, "Pick a target");
+              view::refreshColours();
+              if (e.empty()) armStrike();
+            }
+            PopStyleColor(2);
+            tip("Less than a war. You and they can hit each other with missiles and aircraft, but no army crosses the border and "
+                "allies "
+                "aren't dragged in. Hit too hard and it turns into the real thing.");
+            SameLine();
+          }
           PushStyleColor(ImGuiCol_Button, {.42f, .14f, .12f, 1});
           PushStyleColor(ImGuiCol_ButtonHovered, {.58f, .19f, .16f, 1});
           if (Button("Declare war")) OpenPopup("war");
@@ -1735,7 +1900,14 @@ static void dipWin() {
       EndTabItem();
     }
     if (BeginTabItem("Wars", nullptr, 0)) {
-      if (G.wars.empty()) TextDisabled("The world is at peace.");
+      if (G.wars.empty() && G.clashes.empty()) TextDisabled("The world is at peace.");
+      if (G.clashes.size()) {
+        head("Trading strikes, short of war");
+        for (size_t i = 0; i < G.clashes.size(); i++) {
+          clashCard(G.clashes[i]);
+          Spacing();
+        }
+      }
       static int terms = 0;
       for (size_t i = 0; i < G.wars.size(); i++) {
         War w = G.wars[i];
@@ -2618,6 +2790,654 @@ static void askWin() {
   End();
 }
 
+/* ---------- the press ---------- */
+static std::map<int, unsigned> photo;
+static int paperOpen = -1, saveIn = 0;
+static ImVec4 paperBox;
+static const MapStyle& plainStyle() {
+  static MapStyle m;
+  m = style;
+  m.mode = 1;
+  m.roads = true;
+  return m;
+}
+void prepare() {
+  if (paperOpen < 0 || photo.count(paperOpen) || replaying) return;
+  for (auto& p : G.papers)
+    if (p.id == paperOpen) {
+      if (photo.size() > 6) {
+        for (auto& q : photo) view::freeTexture(q.second);
+        photo.clear();
+      }
+      photo[p.id] =
+          view::newsPhoto(p.at, p.kind == P_WAR || p.kind == P_PEACE || p.kind == P_CLASH || p.kind == P_FALL ? 9.f : 22.f,
+                          plainStyle(), 800, 420);
+    }
+}
+static void paperWin() {
+  static int seen = -1;
+  static float tease = 0;
+  static int teaseId = -1;
+  if (!G.papers.empty() && G.papers.back().id != seen) {
+    auto& p = G.papers.back();
+    bool fresh = seen >= 0 || G.tick - p.tick < TICKS * 2;
+    seen = p.id;
+    if (fresh && !p.seen && G.tick - p.tick < TICKS * 6) {
+      bool big = p.mine && p.kind != P_STRIKE && p.kind != P_LAND;
+      snd::ui(p.kind == P_WAR && p.mine ? snd::HORN : snd::PAPER);
+      teaseId = p.id, tease = 16;
+      if (big && paperPause) paperOpen = p.id, paused = true, tease = 0;
+    }
+  }
+  Paper* P = nullptr;
+  for (auto& p : G.papers) {
+    if (p.id == paperOpen) P = &p;
+  }
+  auto d = GetIO().DisplaySize;
+  if (tease > 0 && !P) {
+    tease -= GetIO().DeltaTime;
+    for (auto& p : G.papers)
+      if (p.id == teaseId) {
+        float in = clampv((16 - tease) * 3.5f, 0.f, 1.f) * clampv(tease * 2, 0.f, 1.f);
+        in = 1 - (1 - in) * (1 - in);
+        float w = 330 * S;
+        ImVec2 z = fNews->CalcTextSizeA(25 * S, 1e9f, w - 28 * S, p.head.c_str());
+        SetNextWindowPos({12 * S - (1 - in) * (w + 20), 78 * S});
+        SetNextWindowSize({w, z.y + 58 * S});
+        PushStyleColor(ImGuiCol_WindowBg, {.915f, .885f, .815f, 1});
+        PushStyleVar(ImGuiStyleVar_WindowPadding, {14 * S, 8 * S});
+        Begin("##tease", nullptr,
+              ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                  ImGuiWindowFlags_NoMove);
+        auto* L = GetWindowDrawList();
+        ImVec2 o = GetCursorScreenPos();
+        ImU32 ink = IM_COL32(28, 25, 22, 255);
+        L->AddText(fMast, 18 * S, o, ink, p.paper.c_str());
+        L->AddLine({o.x, o.y + 23 * S}, {o.x + w - 28 * S, o.y + 23 * S}, ink, 1.5f * S);
+        L->AddText(fNews, 25 * S, {o.x, o.y + 26 * S}, ink, p.head.c_str(), nullptr, w - 28 * S);
+        L->AddText(fPrint, 14 * S, {o.x, o.y + 29 * S + z.y}, IM_COL32(110, 40, 30, 255), "Read it");
+        SetCursorScreenPos(o);
+        if (InvisibleButton("##r", {w - 28 * S, z.y + 44 * S})) paperOpen = p.id, tease = 0, snd::ui(snd::PAPER);
+        if (IsItemHovered()) SetMouseCursor(ImGuiMouseCursor_Hand);
+        End();
+        PopStyleVar();
+        PopStyleColor();
+      }
+  }
+  if (!P) return;  // one just clicked opens on the next frame, once its photo is ready
+  P->seen = true;
+  float w = std::min(560 * S, d.x - 40), pad = 26 * S, in = w - 2 * pad;
+  ImU32 ink = IM_COL32(27, 24, 21, 255), soft = IM_COL32(74, 68, 60, 255);
+  ImVec2 hz = fNews->CalcTextSizeA(100, 1e9f, 0, P->head.c_str());
+  float hs = clampv(100 * in / std::max(1.f, hz.x), 34 * S, 74 * S);
+  ImVec2 h = fNews->CalcTextSizeA(hs, 1e9f, in, P->head.c_str()), sb = fPrint->CalcTextSizeA(19 * S, 1e9f, in, P->sub.c_str());
+  size_t cut = P->body.find('\n');
+  string a = P->body.substr(0, cut), b = cut == string::npos ? "" : P->body.substr(cut + 1);
+  float col = (in - 20 * S) / 2, ph = in * .50f;
+  float ta = fPrint->CalcTextSizeA(16 * S, 1e9f, col, a.c_str()).y, tb = fPrint->CalcTextSizeA(16 * S, 1e9f, col, b.c_str()).y;
+  float H = 84 * S + h.y + sb.y + ph + std::max(ta, tb) + 104 * S;
+  SetNextWindowPos({d.x / 2, d.y / 2}, ImGuiCond_Always, {.5f, .5f});
+  SetNextWindowSize({w, H});
+  PushStyleColor(ImGuiCol_WindowBg, {.915f, .885f, .815f, 1});
+  PushStyleColor(ImGuiCol_Border, {.55f, .50f, .42f, 1});
+  PushStyleVar(ImGuiStyleVar_WindowPadding, {pad, 14 * S});
+  Begin("##paper", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
+  auto* L = GetWindowDrawList();
+  ImVec2 o = GetCursorScreenPos(), wp = GetWindowPos();
+  paperBox = {wp.x, wp.y, w, H - 44 * S};
+  auto mid = [&](ImFont* f, float z, float y, const string& t, ImU32 c) {
+    float x = f->CalcTextSizeA(z, 1e9f, 0, t.c_str()).x;
+    L->AddText(f, z, {o.x + (in - x) / 2, y}, c, t.c_str());
+  };
+  auto centred = [&](ImFont* f, float z, float yy, const string& t, ImU32 c) {  // each line on its own
+    const char *a = t.c_str(), *e = a + t.size();
+    while (a < e) {
+      const char* q = f->CalcWordWrapPosition(z, a, e, in);
+      if (q == a) q = e;
+      string l(a, q);
+      while (!l.empty() && l.back() == ' ') l.pop_back();
+      mid(f, z, yy, l, c);
+      yy += z;
+      a = q;
+      while (a < e && *a == ' ') a++;
+    }
+  };
+  float y = o.y;
+  float ms = std::min(44 * S, 44 * S * in / std::max(1.f, fMast->CalcTextSizeA(44 * S, 1e9f, 0, P->paper.c_str()).x));
+  mid(fMast, ms, y, P->paper, ink);
+  y += 50 * S;
+  L->AddLine({o.x, y}, {o.x + in, y}, ink, 2.5f * S);
+  L->AddLine({o.x, y + 4 * S}, {o.x + in, y + 4 * S}, ink, 1);
+  L->AddText(fPrint, 14 * S, {o.x, y + 7 * S}, soft, ("No. " + std::to_string(4000 + P->tick / TICKS)).c_str());
+  mid(fPrint, 14 * S, y + 7 * S, dateStr(P->tick), soft);
+  const char* ed = P->mine ? "SPECIAL EDITION" : "WORLD NEWS";
+  L->AddText(fPrint, 14 * S, {o.x + in - fPrint->CalcTextSizeA(14 * S, 1e9f, 0, ed).x, y + 7 * S}, soft, ed);
+  y += 26 * S;
+  L->AddLine({o.x, y}, {o.x + in, y}, ink, 1);
+  y += 6 * S;
+  centred(fNews, hs, y, P->head, ink);
+  y += h.y + 2 * S;
+  centred(fPrint, 19 * S, y, P->sub, soft);
+  y += sb.y + 10 * S;
+  if (photo.count(P->id))
+    L->AddImage((ImTextureID)(intptr_t)photo[P->id], {o.x, y}, {o.x + in, y + ph});
+  else
+    L->AddRectFilled({o.x, y}, {o.x + in, y + ph}, IM_COL32(150, 143, 128, 255));
+  L->AddRect({o.x, y}, {o.x + in, y + ph}, ink, 0, 0, 1);
+  if (P->a >= 0) drawFlag(L, {o.x + 10 * S, y + ph - 44 * S}, 50 * S, P->a);
+  if (P->b >= 0) drawFlag(L, {o.x + in - 60 * S, y + ph - 44 * S}, 50 * S, P->b);
+  y += ph + 10 * S;
+  L->AddText(fPrint, 16 * S, {o.x, y}, ink, a.c_str(), nullptr, col);
+  L->AddText(fPrint, 16 * S, {o.x + col + 20 * S, y}, ink, b.c_str(), nullptr, col);
+  L->AddLine({o.x + col + 10 * S, y}, {o.x + col + 10 * S, y + std::max(ta, tb)}, IM_COL32(120, 112, 100, 255), 1);
+  SetCursorScreenPos({o.x, wp.y + H - 42 * S});
+  if (Button("Put it down", {120 * S, 28 * S})) paperOpen = -1;
+  SameLine();
+  if (Button("Show me where", {130 * S, 28 * S})) focus(P->at, 14), paperOpen = -1;
+  SameLine();
+  if (Button("Save as picture", {130 * S, 28 * S})) saveIn = 2;
+  End();
+  PopStyleVar();
+  PopStyleColor(2);
+}
+void afterDraw() {  // the finished frame is on screen: a good moment to cut the front page out of it
+  if (saveIn > 0 && --saveIn == 0 && paperBox.z > 10) {
+    mkdirs(saveDir + "/../pictures");
+    static int k = 0;
+    string f;
+    struct stat st;
+    do f = saveDir + "/../pictures/front page " + std::to_string(++k) + ".png";
+    while (!stat(f.c_str(), &st));
+    view::saveArea(f, (int)paperBox.x, (int)paperBox.y, (int)paperBox.z, (int)paperBox.w);
+    tell("Saved in the pictures folder next to the game", false);
+  }
+}
+static void papersWin() {
+  if (!begin("Newspapers", 420, 420)) return;
+  if (G.papers.empty()) TextDisabled("Nothing has made the front page yet.");
+  for (int i = (int)G.papers.size() - 1; i >= 0; i--) {
+    auto& p = G.papers[i];
+    PushID(p.id);
+    auto c = GetCursorPos();
+    if (Selectable("##p", false, 0, {0, 40 * S})) paperOpen = p.id, snd::ui(snd::PAPER);
+    SetCursorPos({c.x + 4 * S, c.y});
+    PushFont(fHead, 18 * S);
+    TextColored(p.mine ? cGold : ImVec4(.87f, .89f, .91f, 1), "%s", p.head.c_str());
+    PopFont();
+    SetCursorPos({c.x + 4 * S, c.y + 21 * S});
+    TextDisabled("%s, %s", dateStr(p.tick).c_str(), p.sub.c_str());
+    SetCursorPos({c.x, c.y + 45 * S});
+    PopID();
+  }
+  Dummy({1, 1});
+  End();
+}
+
+/* ---------- leaders on the line ---------- */
+static void face(ImDrawList* L, ImVec2 p, float w, int n) {  // a plain figure in front of the flag
+  uint32_t h = 2166136261u;
+  for (char c : leaderName(n)) h = (h ^ (uint8_t)c) * 16777619u;
+  static const ImU32 skin[] = {IM_COL32(236, 200, 170, 255), IM_COL32(214, 170, 130, 255), IM_COL32(180, 130, 92, 255),
+                               IM_COL32(134, 92, 62, 255), IM_COL32(96, 64, 44, 255)};
+  static const ImU32 hair[] = {IM_COL32(34, 30, 28, 255), IM_COL32(88, 62, 42, 255), IM_COL32(150, 146, 140, 255),
+                               IM_COL32(206, 202, 196, 255), IM_COL32(58, 44, 36, 255)};
+  const string& ct = G.nat[n].cont;
+  int base = ct == "Africa" ? 3 : ct == "Europe" ? 0 : ct == "North America" ? 1 : 1;
+  ImU32 s = skin[std::min(4, base + int(h >> 3) % 2)], hr = hair[(h >> 6) % 5],
+        suit = G.nat[n].ideo == JUNTA || G.nat[n].kind ? IM_COL32(70, 78, 52, 255)
+               : (h >> 9) % 3                          ? IM_COL32(36, 42, 54, 255)
+                                                       : IM_COL32(74, 40, 44, 255);
+  float x = p.x + w / 2, k = w / 60;
+  static const std::set<string> women = {"Elena", "Ingrid",  "Claire", "Helena", "Layan",   "Samira", "Nadira",
+                                         "Rania", "Min-seo", "Linh",   "Meera",  "Suda",    "Amara",  "Zola",
+                                         "Nia",   "Halima",  "Lucia",  "Camila", "Paloma",  "Ines",   "Marian",
+                                         "Joan",  "Evelyn",  "Ruth",   "Moana",  "Leilani", "Kiri",   "Mere"};
+  string who = leaderName(n);
+  bool woman = women.count(who.substr(0, who.find(' ')));
+  L->PushClipRect(p, {p.x + w, p.y + w}, true);
+  drawFlag(L, {p.x - w * .25f, p.y}, w * 1.5f, G.nat[n]);
+  L->AddRectFilled(p, {p.x + w, p.y + w}, IM_COL32(8, 10, 14, 120));
+  L->AddEllipseFilled({x, p.y + 62 * k}, {27 * k, 22 * k}, suit);
+  L->AddTriangleFilled({x - 7 * k, p.y + 41 * k}, {x + 7 * k, p.y + 41 * k}, {x, p.y + 56 * k}, IM_COL32(236, 236, 232, 255));
+  L->AddTriangleFilled({x - 2.5f * k, p.y + 43 * k}, {x + 2.5f * k, p.y + 43 * k}, {x, p.y + 58 * k}, IM_COL32(130, 34, 34, 255));
+  L->AddRectFilled({x - 5 * k, p.y + 34 * k}, {x + 5 * k, p.y + 43 * k}, s);
+  if (woman) L->AddEllipseFilled({x, p.y + 27 * k}, {14 * k, ((h >> 12) % 3 ? 15 : 19) * k}, hr);
+  L->AddEllipseFilled({x, p.y + 20 * k}, {12.5f * k, 11 * k}, hr);
+  L->AddEllipseFilled({x, p.y + 26 * k}, {10.5f * k, 13 * k}, s);
+  L->AddEllipseFilled({x, p.y + 15 * k}, {11.5f * k, 5 * k}, hr);
+  if (!woman && (h >> 15) % 3 == 0) L->AddEllipseFilled({x, p.y + 36 * k}, {7 * k, 4.5f * k}, hr);
+  for (int e : {-1, 1}) L->AddCircleFilled({x + e * 4.2f * k, p.y + 26 * k}, 1.4f * k, IM_COL32(26, 24, 24, 255));
+  if ((h >> 18) % 3 == 0)
+    for (int e : {-1, 1}) L->AddCircle({x + e * 4.2f * k, p.y + 26 * k}, 3.6f * k, IM_COL32(30, 30, 32, 255), 0, k);
+  L->AddLine({x - 3 * k, p.y + 33 * k}, {x + 3 * k, p.y + 33 * k}, IM_COL32(120, 66, 60, 255), 1.2f * k);
+  L->PopClipRect();
+  L->AddRect(p, {p.x + w, p.y + w}, IM_COL32(10, 12, 15, 255));
+}
+static void msgBody(Msg& m) {
+  auto p = GetCursorScreenPos();
+  face(GetWindowDrawList(), p, 56 * S, m.from);
+  Dummy({56 * S, 56 * S});
+  SameLine(0, 10 * S);
+  BeginGroup();
+  PushFont(fHead, 18 * S);
+  TextUnformatted(leaderName(m.from).c_str());
+  PopFont();
+  TextDisabled("%s, %s", leaderRole(m.from).c_str(), G.nat[m.from].name.c_str());
+  EndGroup();
+  PushTextWrapPos();
+  TextUnformatted(m.text.c_str());
+  PopTextWrapPos();
+  if (!m.done)
+    for (size_t i = 0; i < m.opts.size(); i++) {
+      if (i && GetItemRectMax().x + CalcTextSize(m.opts[i].c_str()).x + 26 * S < GetWindowPos().x + GetWindowWidth()) SameLine();
+      if (Button(m.opts[i].c_str())) {
+        string e = answerMsg(m.id, (int)i);
+        if (!e.empty()) tell(e, false);
+        view::refreshColours();
+        break;
+      }
+    }
+  else
+    TextDisabled("%s", m.said >= 0 ? ("You said: " + m.opts[m.said]).c_str() : "You never answered");
+}
+static void msgToast() {
+  static int last = -1;
+  static float t = 0;
+  if (!playing() || on("Messages")) return;
+  Msg* m = nullptr;
+  for (auto& x : G.msgs)
+    if (!x.done && !m) m = &x;
+  if (!m) return;
+  if (m->id != last) last = m->id, t = 0, snd::ui(snd::MSG), snd::ui(snd::RADIO, .6f);
+  t += GetIO().DeltaTime;
+  if (!paused && m->opts.size() == 1 && t > 16) {  // nothing to decide, so it goes away by itself
+    m->done = true;
+    return;
+  }
+  auto d = GetIO().DisplaySize;
+  float in = 1 - std::pow(1 - clampv(t * 3, 0.f, 1.f), 3.f), w = 370 * S;
+  SetNextWindowPos({d.x - 12 * S + (1 - in) * (w + 20), d.y - 12 * S}, ImGuiCond_Always, {1, 1});
+  SetNextWindowSize({w, 0});
+  Begin("##msg", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_NoMove);
+  int id = m->id;
+  msgBody(*m);
+  (void)id;
+  End();
+}
+static void msgsWin() {
+  if (!playing() || !begin("Messages", 420, 520)) return;
+  if (G.msgs.empty()) TextDisabled("Nobody has called yet.");
+  for (int i = (int)G.msgs.size() - 1; i >= 0; i--) {
+    PushID(G.msgs[i].id);
+    TextDisabled("%s", dateStr(G.msgs[i].day * TICKS).c_str());
+    msgBody(G.msgs[i]);
+    Separator();
+    PopID();
+  }
+  End();
+}
+
+/* ---------- sharing worlds ---------- */
+static vector<WorldCard> cards;
+static bool cardsOld = true;
+static string shareDir() { return saveDir + "/../shared"; }
+static void findCards() {
+  cardsOld = false;
+  cards.clear();
+  std::error_code ec;
+  for (auto& e : std::filesystem::directory_iterator(shareDir(), ec)) {
+    WorldCard c;
+    if (e.path().extension() == ".flworld" && readCard(e.path().string(), c)) cards.push_back(c);
+  }
+  std::sort(cards.begin(), cards.end(), [](auto& a, auto& b) { return a.title < b.title; });
+}
+void dropped(const char* f) {
+  std::filesystem::path p(f);
+  std::error_code ec;
+  if (p.extension() == ".flworld") {
+    WorldCard c;
+    if (!readCard(f, c)) {
+      tell("That file isn't a Fault Lines world, or it is damaged");
+      return;
+    }
+    mkdirs(shareDir());
+    auto to = std::filesystem::path(shareDir()) / p.filename();
+    if (std::filesystem::exists(to, ec) && !std::filesystem::equivalent(p, to, ec))
+      to = std::filesystem::path(shareDir()) / (p.stem().string() + " new.flworld");
+    std::filesystem::copy_file(p, to, std::filesystem::copy_options::overwrite_existing, ec);
+    cardsOld = true;
+    tell(ec ? "Couldn't copy the file" : "Added \"" + c.title + "\". You'll find it under Scenarios", (bool)ec);
+  } else if (p.extension() == ".txt") {
+    std::filesystem::copy_file(p, std::filesystem::path(assetDir) / "scenarios" / p.filename(),
+                               std::filesystem::copy_options::skip_existing, ec);
+    loadScenarios(assetDir + "/scenarios");
+    tell(ec ? "Couldn't copy the file" : "Added to Scenarios", (bool)ec);
+  } else
+    tell("Drop a .flworld file or a scenario .txt here");
+}
+static void shareWin() {
+  if (!begin("Share this world", 420, 430)) return;
+  static char t[80] = "", by[40] = "", ab[600] = "";
+  PushTextWrapPos();
+  TextDisabled(
+      "Saves the map exactly as it is now, with every country, army and war, as one file you can send to anyone. They drop it on "
+      "their game and pick a side.");
+  PopTextWrapPos();
+  SetNextItemWidth(-1);
+  InputTextWithHint("##t", "Name, like \"The Second Civil War\"", t, 80);
+  SetNextItemWidth(-1);
+  InputTextWithHint("##b", "Your name", by, 40);
+  InputTextMultiline("##a", ab, 600, {-1, 110 * S});
+  TextDisabled("What is going on, and what should players know?");
+  if (Button("Save the file", {-1, 34 * S})) {
+    WorldCard c;
+    c.title = t, c.by = by, c.about = ab, c.date = dateStr(G.tick);
+    if (c.title.empty())
+      tell("Give it a name first");
+    else {
+      std::set<int> in;
+      if (G.player >= 0) in.insert(G.player);
+      for (auto& w : G.wars)
+        for (auto* s : {&w.A, &w.B})
+          for (int n : *s) in.insert(n);
+      vector<int> o(in.begin(), in.end());
+      auto key = [](int q) { return q == G.player ? 1e9f : (G.player >= 0 && atWar(q, G.player) ? 1e7f : 0) + power(q); };
+      std::sort(o.begin(), o.end(), [&](int a, int b) { return key(a) > key(b); });
+      for (int n : o)
+        if (c.sides.size() < 10) c.sides.push_back(G.nat[n].name);
+      string f = c.title;
+      for (char& ch : f)
+        if (!isalnum((unsigned char)ch) && ch != ' ' && ch != '-') ch = ' ';
+      mkdirs(shareDir());
+      bool ok = shareWorld(shareDir() + "/" + f + ".flworld", c);
+      tell(ok ? "Saved in the shared folder next to the game" : "Couldn't write the file", !ok);
+      cardsOld = true;
+    }
+  }
+  if (Button("Open the folder", {-1, 0})) openFolder(shareDir());
+  End();
+}
+
+/* ---------- first steps ---------- */
+static void stepsWin() {
+  if (!steps || !playing()) return;
+  static std::array<bool, 5> ok{};
+  static uint32_t sd = 0;
+  static float all = 0;
+  if (sd != G.seed) sd = G.seed, ok.fill(false), all = 0;
+  ok[0] = ok[0] || cam.z > 14 || G.tick > 200;
+  for (int i : sel)
+    if (auto* u = unitById(i)) {
+      ok[1] = ok[1] || u->nat == G.player;
+      ok[2] = ok[2] || (u->nat == G.player && u->mode == MANUAL && !u->path.empty());
+    }
+  ok[3] = ok[3] || !paused;
+  for (auto* n : {"Production", "Strikes", "Diplomacy", "Navy", "Army"}) ok[4] = ok[4] || on(n);
+  bool done = true;
+  for (bool b : ok) done &= b;
+  if (done && (all += GetIO().DeltaTime) > 2.5f) {
+    steps = false;
+    savePrefs();
+    tell("You know enough to be dangerous", false);
+    return;
+  }
+  auto d = GetIO().DisplaySize;
+  SetNextWindowPos({12 * S, d.y * .30f});
+  SetNextWindowBgAlpha(.88f);
+  Begin("##steps", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_AlwaysAutoResize);
+  PushFont(fHead, 19 * S);
+  TextUnformatted("First steps");
+  PopFont();
+  static const char* t[] = {"Scroll to zoom in on your country", "Click one of your blue squares",
+                            "Right-click the map to send it somewhere", "Press Space to start the clock",
+                            "Open Strikes, Production or Diplomacy up top"};
+  for (int i = 0; i < 5; i++) {
+    TextColored(ok[i] ? cGood : cGold, ok[i] ? "+" : "%d", i + 1);
+    SameLine(24 * S);
+    if (ok[i])
+      TextDisabled("%s", t[i]);
+    else
+      TextUnformatted(t[i]);
+  }
+  if (SmallButton("I know what I'm doing")) steps = false, savePrefs();
+  End();
+}
+static void savePrefs() {
+  FILE* f = fopen((saveDir + "/settings.txt").c_str(), "w");
+  if (!f) return;
+  fprintf(f, "music %.2f\nsounds %.2f\nmute %d\npages %d\nsteps %d\n", snd::music, snd::effects, snd::mute, paperPause, steps);
+  fclose(f);
+}
+static void loadPrefs() {
+  FILE* f = fopen((saveDir + "/settings.txt").c_str(), "r");
+  if (!f) return;
+  char k[32];
+  float v;
+  while (fscanf(f, "%31s %f", k, &v) == 2) {
+    string n = k;
+    if (n == "music") snd::music = clampv(v, 0.f, 1.f);
+    if (n == "sounds") snd::effects = clampv(v, 0.f, 1.f);
+    if (n == "mute") snd::mute = v > 0;
+    if (n == "pages") paperPause = v > 0;
+    if (n == "steps") steps = v > 0;
+  }
+  fclose(f);
+}
+
+/* ---------- one click and you're in it ---------- */
+struct Quick {
+  const char *name, *line, *flag;
+  int hard;  // 1 to 3
+  V2 at;     // where to look, longitude and latitude
+  float zoom;
+  std::function<bool()> go;
+};
+static bool fight(const char* a, const char* b) {  // a attacks b
+  int x = typeIdx(a), y = typeIdx(b);
+  if (x < 0 || y < 0) return false;
+  G.pact[K(x, y)] = 0;
+  if (!atWar(x, y)) declareWar(x, y, true);
+  return true;
+}
+static bool rise(const char* name, V2 ll, Kind k, Ideo i, float rad, int force, const char* sponsor, std::array<float, 9> f,
+                 int lay, int emb) {
+  newGame(-1, 1);
+  FactionSpec s;
+  s.name = name;
+  s.flag.layout = (uint8_t)lay, s.flag.emblem = (uint8_t)emb;
+  for (int c = 0; c < 9; c++) s.flag.c[c / 3][c % 3] = f[c];
+  s.col[0] = f[0], s.col[1] = f[1], s.col[2] = f[2];
+  s.kind = k, s.ideo = i;
+  V2 p = lonlat(ll.x, ll.y);
+  float bd = 1e9f;
+  s.town = 0;
+  for (int t = 0; t < W.NT; t++)
+    if (float q = len(W.node[t] - p); q < bd) bd = q, s.town = t;
+  s.radius = rad, s.force = force;
+  s.sponsor = sponsor ? typeIdx(sponsor) : -1;
+  s.war = true, s.play = true;
+  string e;
+  if (createFaction(s, e) < 0) {
+    tell(e);
+    return false;
+  }
+  return true;
+}
+static bool story(const char* file, const char* as) {
+  for (auto& x : scenarios)
+    if (x.file == string(file) + ".txt") {
+      newGame(-1, 1, &x);
+      playAs(typeIdx(as));
+      return true;
+    }
+  return false;
+}
+static const vector<Quick>& quicks() {
+  static vector<Quick> q = {
+      {"Rise up in Ireland",
+       "You hold Cork and an angry crowd. Take the island.",
+       "IRL",
+       2,
+       {-8.2f, 52.6f},
+       24,
+       [] {
+         return rise("Free State of Cork", {-8.47f, 51.9f}, UPRISING, DEMOCRACY, 5, 5, nullptr,
+                     {.10f, .42f, .28f, .95f, .93f, .86f, .80f, .30f, .16f}, 0, 1);
+       }},
+      {"Texas walks out",
+       "A new republic, the biggest army on Earth next door.",
+       "USA",
+       3,
+       {-98.5f, 31.5f},
+       8,
+       [] {
+         return rise("Republic of Texas", {-97.7f, 30.3f}, STATE, DEMOCRACY, 42, 22, nullptr,
+                     {.72f, .14f, .16f, .95f, .94f, .92f, .12f, .20f, .42f}, 2, 1);
+       }},
+      {"Hold Taiwan",
+       "The invasion fleet has sailed. Keep them off the beaches.",
+       "TWN",
+       3,
+       {120.9f, 23.8f},
+       15,
+       [] { return newGame(typeIdx("TWN"), 1), fight("CHN", "TWN"); }},
+      {"Missiles over the Middle East",
+       "Israel and Iran trade strikes. Stop it, win it, or lose control of it.",
+       "ISR",
+       2,
+       {42.f, 32.5f},
+       7,
+       [] {
+         newGame(typeIdx("ISR"), 1);
+         int a = typeIdx("IRN"), b = typeIdx("ISR");
+         G.pact[K(a, b)] = 0;
+         startClash(a, b);
+         return true;
+       }},
+      {"Run a cartel",
+       "Jalisco is yours. Mexico has noticed.",
+       "CJN",
+       2,
+       {-103.5f, 20.6f},
+       12,
+       [] { return newGame(typeIdx("CJN"), 1), fight("CJN", "MEX"); }},
+      {"Hold Ukraine",
+       "A long front and an enemy with more of everything.",
+       "UKR",
+       2,
+       {33.f, 48.8f},
+       8,
+       [] { return newGame(typeIdx("UKR"), 1), fight("RUS", "UKR"); }},
+      {"Poland, 1939",
+       "You command the German tanks on the first morning.",
+       "DEU",
+       1,
+       {18.5f, 52.f},
+       9,
+       [] { return story("ww2", "DEU"); }},
+      {"The trenches, 1914",
+       "France must hold. Everything after that is up to you.",
+       "FRA",
+       2,
+       {5.2f, 49.3f},
+       10,
+       [] { return story("ww1", "FRA"); }},
+      {"Backs to the sea in Korea",
+       "The North is coming fast and help is weeks away.",
+       "KOR",
+       3,
+       {127.8f, 37.f},
+       15,
+       [] { return story("korea", "KOR"); }},
+      {"World on fire",
+       "Everyone is angry and nobody is patient. You are Turkey.",
+       "TUR",
+       2,
+       {35.f, 39.f},
+       7,
+       [] {
+         newGame(typeIdx("TUR"), 4);
+         G.tension = 70;
+         return true;
+       }},
+  };
+  return q;
+}
+static void goQuick(const Quick& q) {
+  if (!q.go()) {
+    tell("That start didn't load");
+    return;
+  }
+  started();
+  jump(lonlat(q.at.x, q.at.y), q.zoom);
+  snd::ui(snd::HORN, .8f);
+}
+bool quickStart(int i) {
+  if (i < 0 || i >= (int)quicks().size()) return false;
+  goQuick(quicks()[i]);
+  return true;
+}
+static void quickTab() {
+  auto& q = quicks();
+  auto& mn = modernNations();
+  static std::map<string, Nation> extra;  // armed groups have drawn flags
+  if (G.scene.empty() && G.tick == 0)
+    for (auto& n : G.nat)
+      if (n.host >= 0 && !extra.count(n.code)) extra[n.code] = n;
+  float w = (GetContentRegionAvail().x - 8 * S) / 2, h = std::max(66 * S, (GetContentRegionAvail().y - 42 * S) / 5 - 9 * S);
+  BeginChild("q", {0, -42 * S});
+  auto* L = GetWindowDrawList();
+  for (size_t i = 0; i < q.size(); i++) {
+    if (i & 1) SameLine(0, 8 * S);
+    PushID((int)i);
+    auto p = GetCursorScreenPos();
+    bool go = InvisibleButton("##q", {w, h}), hv = IsItemHovered();
+    L->AddRectFilled(p, {p.x + w, p.y + h}, hv ? IM_COL32(42, 58, 74, 255) : IM_COL32(26, 32, 40, 255), 4 * S);
+    if (hv) SetMouseCursor(ImGuiMouseCursor_Hand);
+    const Nation* n = nullptr;
+    for (auto& x : mn)
+      if (x.code == q[i].flag) n = &x;
+    if (extra.count(q[i].flag)) n = &extra[q[i].flag];
+    if (n) drawFlag(L, {p.x + 9 * S, p.y + 11 * S}, 40 * S, *n);
+    for (int k = 0; k < 3; k++)
+      L->AddRectFilled({p.x + (9 + k * 14) * S, p.y + 48 * S}, {p.x + (20 + k * 14) * S, p.y + 52 * S},
+                       k < q[i].hard ? IM_COL32(236, 178, 84, 255) : IM_COL32(70, 78, 88, 255));
+    L->AddText(fHead, 19 * S, {p.x + 60 * S, p.y + 7 * S}, IM_COL32(245, 243, 236, 255), q[i].name);
+    L->AddText(fBody, 14.5f * S, {p.x + 60 * S, p.y + 29 * S}, IM_COL32(158, 167, 178, 255), q[i].line, nullptr, w - 68 * S);
+    PopID();
+    if (go) {
+      goQuick(q[i]);
+      break;
+    }
+  }
+  EndChild();
+  if (Button("Surprise me", {150 * S, 32 * S})) goQuick(q[size_t(GetTime() * 1000) % q.size()]);
+  SameLine();
+  TextDisabled("The bars show how hard each one is.");
+}
+static void sharedList(int& pick) {
+  if (cardsOld) findCards();
+  if (cards.empty()) return;
+  head("Shared with you");
+  for (int i = 0; i < (int)cards.size(); i++) {
+    PushID(1000 + i);
+    if (Selectable(cards[i].title.c_str(), pick == -2 - i)) {
+      pick = -2 - i;
+      string e;
+      if (!loadWorldFile(cards[i].file, e)) tell(e), pick = -1;
+      view::refreshColours();
+      if (pick < -1 && cards[i].sides.size())
+        for (auto& n : G.nat)
+          if (n.alive && n.name == cards[i].sides[0]) jump(W.node[n.cap], clampv(700 / std::sqrt(n.cells + 200.f), 2.f, 16.f));
+    }
+    PopID();
+  }
+}
+
 /* ---------- main menu ---------- */
 void started() {
   menu = false;
@@ -2626,6 +3446,9 @@ void started() {
     auto& n = me();
     jump(W.node[n.cap], clampv(900 / std::sqrt(n.cells + 200), 2.f, 16.f));
     dip = G.player ? 0 : 1;
+    float big = -1;  // open on whoever we have trouble with
+    for (int i = 0; i < (int)G.nat.size(); i++)
+      if (G.nat[i].alive && i != G.player && canHit(G.player, i) && power(i) > big) big = power(i), dip = i;
   }
   paused = true;
   tool = T_NONE;
@@ -2643,10 +3466,26 @@ static void menuWin() {
   outText(L, fBold, 74 * S, {d.x * .5f - fBold->CalcTextSizeA(74 * S, 1e9f, 0, "FAULT LINES").x / 2, 26 * S},
           IM_COL32(250, 247, 238, 255), "FAULT LINES");
   SetNextWindowPos({d.x / 2, 116 * S}, ImGuiCond_Always, {.5f, 0});
-  SetNextWindowSize({std::min(600 * S, d.x - 20), std::min(640 * S, d.y - 130 * S)});
+  SetNextWindowSize({std::min(680 * S, d.x - 20), std::min(640 * S, d.y - 130 * S)});
   Begin("##menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
   PushFont(fHead, 18 * S);
   if (BeginTabBar("m")) {
+    if (BeginTabItem("Quick start")) {
+      PopFont();
+      quickTab();
+      PushFont(fHead, 18 * S);
+      EndTabItem();
+    }
+    if (BeginTabItem("Create your own")) {
+      PopFont();
+      PushTextWrapPos();
+      TextDisabled("A new country, an uprising, or a militant group, anywhere on Earth. You can also do this later in any game.");
+      PopTextWrapPos();
+      if (!G.scene.empty() && Button("Use today's world instead")) newGame(-1, aggr), view::refreshColours();
+      if (facForm()) menu = false, paused = true;
+      PushFont(fHead, 18 * S);
+      EndTabItem();
+    }
     if (BeginTabItem("Play a country")) {
       PopFont();
       static char f[48] = "";
@@ -2710,23 +3549,16 @@ static void menuWin() {
       PushFont(fHead, 18 * S);
       EndTabItem();
     }
-    if (BeginTabItem("Create your own")) {
-      PopFont();
-      PushTextWrapPos();
-      TextDisabled("A new country, an uprising, or a militant group, anywhere on Earth. You can also do this later in any game.");
-      PopTextWrapPos();
-      if (!G.scene.empty() && Button("Use today's world instead")) newGame(-1, aggr), view::refreshColours();
-      if (facForm()) menu = false, paused = true;
-      PushFont(fHead, 18 * S);
-      EndTabItem();
-    }
     bool sc = BeginTabItem("Scenarios");
     if (sc) {
       PopFont();
       static int pick = -1, side = -1;
       static bool happen = true, others = false;
+      if (pick < -1 && G.tick == 0 && cards.empty()) pick = -1;
       if (pick >= (int)scenarios.size() || (pick >= 0 && G.scene != scenarios[pick].title)) pick = -1;
       BeginChild("sl", {190 * S, 0}, ImGuiChildFlags_Borders);
+      sharedList(pick);
+      if (cards.size()) head("Wars from history");
       for (int i = 0; i < (int)scenarios.size(); i++) {
         auto& x = scenarios[i];
         PushID(i);
@@ -2752,9 +3584,47 @@ static void menuWin() {
       EndChild();
       SameLine();
       BeginGroup();
-      if (pick < 0) {
+      if (pick < -1 && -2 - pick < (int)cards.size()) {
+        auto& c = cards[-2 - pick];
+        PushFont(fHead, 22 * S);
+        TextUnformatted(c.title.c_str());
+        PopFont();
+        TextDisabled("%s%s", c.date.c_str(), c.by.empty() ? "" : (", by " + c.by).c_str());
         PushTextWrapPos();
-        TextDisabled("Pick a war. The map behind this window changes to show the borders of the time.");
+        TextUnformatted(c.about.c_str());
+        PopTextWrapPos();
+        head("Your side");
+        static int as = -1;
+        if (as >= (int)G.nat.size()) as = -1;
+        BeginChild("sd", {0, -44 * S});
+        auto line = [&](int i) {
+          PushID(i);
+          auto p = GetCursorPos();
+          if (Selectable("##n", as == i, 0, {0, 21 * S})) as = i, focus(W.node[G.nat[i].cap], 6);
+          SetCursorPos(p);
+          flagName(i, 27);
+          SameLine(230 * S);
+          TextDisabled("%d brigades", brigades(i));
+          PopID();
+        };
+        std::set<int> dn;
+        for (auto& n : c.sides)
+          for (size_t i = 0; i < G.nat.size(); i++)
+            if (G.nat[i].alive && G.nat[i].name == n && dn.insert((int)i).second) line((int)i);
+        if (TreeNode("Everyone else")) {
+          for (size_t i = 0; i < G.nat.size(); i++)
+            if (G.nat[i].alive && !dn.count((int)i)) line((int)i);
+          TreePop();
+        }
+        EndChild();
+        BeginDisabled(as < 0 || !G.nat[as].alive);
+        if (Button(as >= 0 ? ("Play as " + G.nat[as].name).c_str() : "Pick a side", {250 * S, 32 * S})) playAs(as), started();
+        EndDisabled();
+      } else if (pick < 0) {
+        PushTextWrapPos();
+        TextDisabled(
+            "Pick a war. The map behind this window changes to show the borders of the time.\n\nGot a world file from a friend? "
+            "Drop it anywhere on this window.");
         PopTextWrapPos();
       } else {
         auto& x = scenarios[pick];
@@ -2874,6 +3744,7 @@ static void helpWin() {
                                  {"M", "Change map view"},
                                  {"N", "Next map layer (Shift goes back)"},
                                  {"L", "Supply lines"},
+                                 {"R", "Watch your war back"},
                                  {"Home", "Go to your capital"},
                                  {"Esc", "Cancel, then main menu"},
                                  {"F1", "Hide every window"},
@@ -2897,6 +3768,7 @@ static void lostWin() {
   Begin("Your side is gone", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse);
   PopFont();
   TextUnformatted("You hold no land and have no army left.");
+  if (Button("Watch how it happened", {-1, 0})) G.over = false, replayGo();
   if (Button("Keep watching")) playAs(-1), view::refreshColours();
   SameLine();
   if (Button("Play someone else")) playAs(-1), open("Sandbox"), view::refreshColours();
@@ -2994,11 +3866,11 @@ static void click(ImVec2 m) {
       return;
     }
     case T_STRIKE:
-      if (fleetHover >= 0 && atWar(G.player, fleetChips[fleetHover].nat)) {
+      if (fleetHover >= 0 && canHit(G.player, fleetChips[fleetHover].nat)) {
         doStrike(fleetChips[fleetHover].w);
         return;
       }
-      doStrike(chipHover >= 0 && atWar(G.player, chips[chipHover].nat) ? chips[chipHover].w : w);
+      doStrike(chipHover >= 0 && canHit(G.player, chips[chipHover].nat) ? chips[chipHover].w : w);
       return;
     case T_AIR:
     case T_BASE: {
@@ -3101,6 +3973,7 @@ void input(float dt) {
       if (hit(ImGuiKey_M)) style.mode = style.mode > 3 ? 0 : (style.mode + 1) % 4;
       if (hit(ImGuiKey_N)) stepLayer(io.KeyShift ? -1 : 1);
       if (hit(ImGuiKey_L)) style.supply = !style.supply;
+      if (hit(ImGuiKey_R)) replayGo();
       if (hit(ImGuiKey_Home) && playing()) focus(W.node[me().cap], 8);
       if (hit(ImGuiKey_F5)) tell(saveGame(saveDir + "/quick.sav") ? "Saved" : "Couldn't write the save file", false);
       if (hit(ImGuiKey_F9)) {
@@ -3114,7 +3987,9 @@ void input(float dt) {
           tell(e);
       }
     }
-    if (hit(ImGuiKey_Escape)) {
+    if (hit(ImGuiKey_Escape) && paperOpen >= 0)
+      paperOpen = -1;
+    else if (hit(ImGuiKey_Escape)) {
       if (tool != T_NONE)
         tool = T_NONE, msgT = 0;
       else if (!sel.empty() || !selFleet.empty())
@@ -3200,7 +4075,7 @@ void input(float dt) {
       if (!ok && !e.empty())
         tell(e);
       else if (ok)
-        G.booms.push_back({w, .5f, 1});
+        G.booms.push_back({w, .5f, 3});
     }
   }
   if (cam.z != tzoom) {
@@ -3235,9 +4110,36 @@ void afterTicks() {
 }
 void frame(float dt) {
   style.time += dt;
+  if (replaying) {
+    float keep = S;
+    int w, h;
+    bool f = filming(w, h);
+    if (f) S = std::min(w, h) / 1080.f * 1.75f;
+    drawMap(dt);
+    S = keep;
+    replayDraw(saveDir + "/../videos");
+    if (!f) snd::frame(dt, .5f, false);
+    return;
+  }
+  {
+    static float heat = 0;
+    float w = 0;
+    for (auto& b : G.battles)
+      if (G.player >= 0 && (b.A.nat == G.player || b.D.nat == G.player)) w += .16f;
+    if (playing() && inWar(G.player)) w += .30f;
+    for (auto& c : G.clashes)
+      if (c.a == G.player || c.b == G.player) w += .12f + c.heat * .004f;
+    heat += (std::min(1.f, w) - heat) * std::min(1.f, dt * .25f);
+    snd::frame(dt, heat, menu);
+    static size_t asks = 0;
+    if (G.asks.size() > asks) snd::ui(G.asks.back().kind == 0 || G.asks.back().kind == 8 ? snd::ALERT : snd::MSG, .8f);
+    asks = G.asks.size();
+    if (GetIO().MouseClicked[0] && GetIO().WantCaptureMouse) snd::ui(snd::CLICK);
+  }
   static size_t wk = 0;
   size_t k = G.wars.size() * 131 + G.nat.size();
   for (auto& w : G.wars) k = k * 31 + w.A.size() * 7 + w.B.size() + w.id;
+  for (auto& c : G.clashes) k = k * 31 + c.a * 257 + c.b;
   if (k != wk) wk = k, view::refreshColours();
   refreshLayer(dt);
   drawMap(dt);
@@ -3285,12 +4187,17 @@ void frame(float dt) {
     townWin();
     battleWin();
     newsWin();
+    papersWin();
+    msgsWin();
+    shareWin();
+    stepsWin();
     selPanel();
     fleetPanel();
+    msgToast();
     layerPanel();
     lostWin();
   }
-  if (!menu) askWin();
+  if (!menu) askWin(), strikeAsk(), paperWin();
   drawAim();
   helpWin();
   if (msgT > 0) {

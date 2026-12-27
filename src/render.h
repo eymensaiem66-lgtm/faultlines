@@ -1,6 +1,7 @@
 // The map picture: satellite ground, flowing control, roads and supply. Knows nothing about windows or buttons.
 #pragma once
 #include "game.h"
+struct ImDrawList;
 struct Cam {
   float x = 1950, y = 0, z = 1, tilt = 0;
 };  // z is pixels per map unit
@@ -21,5 +22,13 @@ unsigned loadTexture(const string& file, int* w = nullptr, int* h = nullptr);
 void setLayer(bool town, const vector<std::array<float, 3>>& col);  // colours for map modes 4 (countries) and 5 (towns)
 void refreshColours();                                              // call when wars, allies or the player change
 int loading();
+unsigned newsPhoto(V2 at, float zoom, const MapStyle& s, int w, int h);  // a grainy picture of the map, as a texture
+void freeTexture(unsigned t);
+void canvas(int w, int h);  // draw to a hidden picture of this size; 0 goes back to the window
+void takeCanvas(vector<uint8_t>& rgb);
+void showCanvas(int winW, int winH);
+void saveArea(const string& file, int x, int y, int w, int h);
+unsigned spriteTexture(int kind);  // 0 soft glow, 1 smoke puff, 2 ring
+void blendAdd(ImDrawList* d, bool on);
 void screenshot(const string& file);
 }  // namespace view
