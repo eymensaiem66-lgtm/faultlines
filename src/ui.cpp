@@ -4332,7 +4332,7 @@ void frame(float dt) {
     papersWin();
     msgsWin();
     shareWin();
-    stepsWin();
+    if (!newsMap) stepsWin();
     selPanel();
     fleetPanel();
     msgToast();
