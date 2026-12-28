@@ -25,8 +25,15 @@ extern int chipHover, battleHover, battleSel, airShow, overlay;
 extern std::set<int> sel;
 extern bool showAll, showOrders, showUnits, boxing;
 extern float S;
-extern ImFont *fBody, *fHead, *fBold;
-extern unsigned flagTex;
+extern ImFont *fBody, *fHead, *fBold, *fNewsB, *fNewsS;  // the last two are for the news look
+extern string newsLine;                                  // and what it says
+V2 nationMid(int n);                                     // where its name goes
+extern bool newsMap;                                     // the news layer is on
+extern V2 newsAt;                                        // where the story is
+void roundFlag(ImDrawList* d, ImVec2 c, float r, const Nation& N);
+void newsEdges(ImVec2 o, ImVec2 z);
+float newsWords(ImDrawList* d, float sz, ImVec2 p, float w, const string& t, float a, bool mid);
+extern unsigned flagTex, emblemTex, glowTex;
 extern float flagH;
 extern const ImVec4 cGood, cBad, cGold, cDim, cBlue;
 void drawMap(float dt);

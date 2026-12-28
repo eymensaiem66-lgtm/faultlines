@@ -9,6 +9,7 @@ struct MapStyle {
   int mode = 0;
   bool supply = true, roads = true, borders = true, relief = true;
   float dim = 1, time = 0, night = 0;
+  bool news = false;  // grey ground, black sea, colour only where something is happening
 };
 namespace view {
 bool init(const string& assets, string& err);

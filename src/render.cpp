@@ -3,6 +3,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <fstream>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -126,7 +127,7 @@ static const char* TV =
     "layout(location=0) in vec2 a;uniform vec4 uR;uniform mat4 uVP;out vec2 w;out float hh;void "
     "main(){w=uR.xy+a*uR.zw;hh=hgt(w);gl_Position=uVP*vec4(w,hh,1.);}";
 static const char* TFS = R"(
-in vec2 w;in float hh;out vec4 o;uniform sampler2D uT,uL,uM,uY;uniform usampler2D uO;uniform vec4 uUV;uniform vec3 uE;uniform float uZ,uTime,uMode,uDim,uBord,uRel;uniform vec2 uG;
+in vec2 w;in float hh;out vec4 o;uniform sampler2D uT,uL,uM,uY;uniform usampler2D uO;uniform vec4 uUV;uniform vec3 uE;uniform float uZ,uTime,uMode,uDim,uBord,uRel,uNews;uniform vec2 uG;
 // The control grid is smoothed here: each nearby cell votes, the strongest holder wins, and the gap to the runner-up gives the distance to the line.
 uint A,B;float gap;
 void holder(vec2 p,float st){vec2 g=vec2(p.x,p.y-uW.x)*uG.x/st-.5;ivec2 i=ivec2(floor(g));vec2 f=g-vec2(i);uint id[6]=uint[6](65535u,65535u,65535u,65535u,65535u,65535u);float v[6]=float[6](0.,0.,0.,0.,0.,0.);
@@ -145,10 +146,23 @@ void main(){
   else if(uMode>.5&&uMode<1.5){z=mix(c,na.rgb*(.30+1.05*min(lu,.62)),.60);}
   else if(uMode>1.5){z=mix(vec3(lu*.35+.03),na.rgb,.55);}
   else{vec3 dk=c*vec3(.40,.365,.34)+vec3(.012,.009,.007);z=k<.5?c*vec3(1.08,1.06,1.03):k<1.5?mix(c*vec3(.90,.38,.31),vec3(.38,.075,.06),.32):k<2.5?mix(c*vec3(.45,.60,.85),vec3(.05,.13,.27),.34):k<3.5?mix(c*vec3(.55,.52,.24),vec3(.24,.19,.03),.40):k<4.5?dk:k<5.5?mix(c,na.rgb*(.30+1.05*min(lu,.62)),.34):mix(c*vec3(.95,.62,.28),vec3(.42,.20,.03),.36);z=mix(c,z,uDim);}
+  if(uNews>.5){vec3 y=vec3(0.);if(uMode>3.5){y=lut(A,2).rgb;if(uMode>4.5){vec4 t=texture(uY,vec2((w.x+j.x)/3600.,(w.y+j.y-uW.x)/uW.y));if(t.a>.02)y=t.rgb/t.a;}}
+    else if(uMode<.5)y=k<.5?vec3(1.,.84,.10):k<1.5?vec3(.93,.13,.13):k<3.5?vec3(.20,.70,.42):k<4.5?vec3(0.):k<5.5?na.rgb*.8:vec3(.93,.5,.13);
+    else y=na.rgb;
+    float g=clamp(dot(c,vec3(.34,.5,.16)),0.,1.);g=.045+.47*(1.-exp(-g*1.9));z=vec3(g);bool on=dot(y,vec3(1.))>.03;
+    if(on){float hd=smoothstep(.34,.20,length(fract(mat2(.7071,.7071,-.7071,.7071)*gl_FragCoord.xy/5.)-.5));z=mix(z,y*(.25+1.35*g),.76);z+=y*hd*.09;}
+    if(on&&land>.02&&uBord>.5){vec3 ec=y.b>y.r+.25&&y.b>y.g+.2?vec3(.16,.82,.86):mix(y*1.25,vec3(1.),.22);vec2 ux=dFdx(uv),uy=dFdy(uv);float n1=0.,n2=0.,rr=4.+5.*fbm(w*uZ*.10);
+     for(int i=0;i<8;i++){float a=float(i)*.7854;vec2 d=cos(a)*ux+sin(a)*uy;vec3 q=texture(uT,uv+d*1.8).rgb;n1=max(n1,smoothstep(.03,.07,q.b-q.r));q=texture(uT,uv+d*rr).rgb;n2+=smoothstep(.03,.07,q.b-q.r)*.125;}
+     z=mix(z,ec,clamp(n2*1.3,0.,1.)*.50);z=mix(z,ec,n1*.80);}
+    c=mix(c,z,land);
+    if(uBord>.5&&B!=65535u&&land>.35){float wd=uZ>3.?1.6:1.15;vec3 bc=on?(y.b>y.r+.25&&y.b>y.g+.2?vec3(.16,.82,.86):mix(y*1.25,vec3(1.),.22)):vec3(.93);if(on){float jag=.55+.9*fbm(w*uZ*.11);c=mix(c,bc,smoothstep(9.*jag,0.,px)*.55);}c=mix(c,vec3(0.),smoothstep(wd+1.6,wd+.2,px)*.45);c=mix(c,war?vec3(1.,.25,.20):bc,smoothstep(war?wd+1.1:wd,.1,px)*(on||war?1.:.86));}
+  }else{
   c=mix(c,z,land);
   if(uBord>.5&&B!=65535u&&land>.35){float wd=uZ>3.?1.15:.75;if(war){c*=mix(1.,.55,smoothstep(15.,0.,px)*.85);float dts=step(0.,sin(gl_FragCoord.x*.80)*sin(gl_FragCoord.y*.80)+.16);c=mix(c,vec3(1.,.985,.94),smoothstep(2.9,1.9,px)*mix(1.,dts,smoothstep(2.,6.,uZ)));}
    else{c=mix(c,na.rgb*.55,smoothstep(7.,0.,px)*.35);c=mix(c,vec3(.03),smoothstep(wd+1.3,wd+.2,px)*.62);c=mix(c,vec3(.95,.93,.88),smoothstep(wd,.1,px)*(uZ>3.?.80:.62));}}
+  }
  }
+ if(uNews>.5){vec2 q=mod(gl_FragCoord.xy,26.)-13.;float dt=smoothstep(1.4,.6,length(q));vec3 sea=vec3(.030,.031,.034)+vec3(lu*.10)+dt*.045;if(A==65535u)c=vec3(lu*.7+.03);c=mix(c,sea,water);o=vec4(c,1.);return;}
  float d=length(uE-vec3(w,hh)),fd=clamp((d/length(uE-vec3(uE.xy,0.))-1.55)*.5,0.,.62);c=mix(c,vec3(.30,.36,.42),fd*fd);o=vec4(pow(c,vec3(.98)),1.);})";
 static const char* LV =
     "layout(location=0) in vec2 q;layout(location=1) in vec4 s;layout(location=2) in vec2 L;uniform mat4 uVP;uniform vec2 "
@@ -300,14 +314,24 @@ static void collect() {
 }
 unsigned loadTexture(const string& f, int* w, int* h) {
   int a, b, n;
-  uint8_t* d = stbi_load(f.c_str(), &a, &b, &n, 4);
+  uint8_t* d = nullptr;
+  bool wp = f.size() > 5 && f.substr(f.size() - 5) == ".webp";
+  if (wp) {
+    std::ifstream q(f, std::ios::binary);
+    vector<uint8_t> v((std::istreambuf_iterator<char>(q)), std::istreambuf_iterator<char>());
+    if (v.size()) d = WebPDecodeRGBA(v.data(), v.size(), &a, &b);
+  } else
+    d = stbi_load(f.c_str(), &a, &b, &n, 4);
   if (!d) return 0;
   GLuint t = mkTex(GL_LINEAR);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, a, b, 0, GL_RGBA, GL_UNSIGNED_BYTE, d);
   glGenerateMipmap(GL_TEXTURE_2D);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-  stbi_image_free(d);
+  if (wp)
+    WebPFree(d);
+  else
+    stbi_image_free(d);
   if (w) *w = a;
   if (h) *h = b;
   return t;
@@ -632,7 +656,10 @@ void draw(const Cam& c, const MapStyle& s) {
   auto b = bounds();
   float z = c.z;
   glViewport(0, 0, SW, SH);
-  glClearColor(.035f, .085f, .13f, 1);
+  if (s.news)
+    glClearColor(.032f, .033f, .036f, 1);
+  else
+    glClearColor(.035f, .085f, .13f, 1);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
   glEnable(GL_DEPTH_TEST);
   glDepthFunc(GL_LEQUAL);
@@ -669,6 +696,7 @@ void draw(const Cam& c, const MapStyle& s) {
   glUniform1f(ter["uDim"], s.dim);
   glUniform1f(ter["uBord"], s.borders);
   glUniform1f(ter["uRel"], s.relief);
+  glUniform1f(ter["uNews"], s.news);
   glUniform2f(ter["uG"], (float)W.G, 0);
   glBindVertexArray(gridVao);
   auto patch = [&](GLuint t, float x, float y, float w, std::array<float, 4> uv) {
@@ -705,6 +733,11 @@ void draw(const Cam& c, const MapStyle& s) {
   common(lin);
   glUniform2f(lin["uV"], SW / 2.f, SH / 2.f);
   auto L = [&](const char* n, V3 col, float a, float w, std::array<float, 4> d = {0, 0, 0, 0}) {
+    if (s.news) {  // thin pale lines, and only close up
+      if (z < 7 || w < .7f) return;
+      float g = (col[0] + col[1] + col[2]) / 3;
+      col = {g, g, g}, a *= .7f;
+    }
     drawLines(n, col, a, w, d, b, s.time);
   };
   if (s.roads) {
@@ -727,7 +760,7 @@ void draw(const Cam& c, const MapStyle& s) {
       L("rail", {.07f, .07f, .08f}, a, 5, {z / 7, .2f, 0, 0});
     }
   }
-  if (s.supply && z > 1.2f && s.mode < 4) {
+  if (s.supply && z > 1.2f && s.mode < 4 && !s.news) {
     L("sup", {.25f, .65f, 1}, .16f, 6 + std::min(4.f, z * .08f));
     L("sup", {.50f, .80f, 1}, .62f, 1.1f);
     L("sup", {.85f, .96f, 1}, .9f, 1.9f, {z / 30, .22f, .9f, 0});
@@ -782,7 +815,7 @@ unsigned newsPhoto(V2 at, float zoom, const MapStyle& st, int w, int h) {
   Cam was = cam, c;
   c.x = at.x, c.y = at.y, c.z = zoom, c.tilt = .5f;
   MapStyle s = st;
-  s.supply = false;
+  s.supply = false, s.news = false;
   canvas(w, h);
   resize(w, h);
   draw(c, s);

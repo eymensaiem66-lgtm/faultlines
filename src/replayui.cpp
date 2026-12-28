@@ -163,7 +163,7 @@ bool openReplay() {
   replaying = true;
   paused = true, menu = false;
   sel.clear(), selFleet.clear();
-  style.mode = look ? 0 : 1;
+  style.mode = look && kept->player >= 0 ? 0 : 1, style.news = look == 2;
   style.supply = false;
   play = 0, rolling = true, made = false, trouble.clear();
   if (!titleBuf[0] || title.empty())
@@ -251,22 +251,26 @@ static void overlay_(ImVec2 o, ImVec2 z, float t) {
     if (!taken.insert(int64_t(s.x / w) << 36 | int64_t(s.y / w * 1.4f) << 12 | q.nat).second) continue;
     ImVec2 a = {s.x - w / 2, s.y - w * .33f}, b = {s.x + w / 2, s.y + w * .33f};
     auto& c = G.nat[q.nat];
-    ImU32 col = look ? sideCol(q.nat, 1)
-                     : ColorConvertFloat4ToU32({.35f + c.col[0] * .65f, .35f + c.col[1] * .65f, .35f + c.col[2] * .65f, 1});
+    ImU32 col = look && kept->player >= 0
+                    ? sideCol(q.nat, 1)
+                    : ColorConvertFloat4ToU32({.35f + c.col[0] * .65f, .35f + c.col[1] * .65f, .35f + c.col[2] * .65f, 1});
     d->AddRectFilled({a.x + 1.5f, a.y + 2}, {b.x + 1.5f, b.y + 2}, IM_COL32(0, 0, 0, 90));
     d->AddRectFilled(a, b, col);
     if (w > 9 * u) natoIcon(d, a, b, q.icon, IM_COL32(12, 14, 18, 240), std::max(1.f, w / 22));
     d->AddRect(a, b, IM_COL32(12, 14, 18, 240));
   }
   d->PopClipRect();
+  bool nw = style.news;
+  ImFont *big = nw ? fNewsB : fBold, *mid_ = nw ? fNewsB : fHead;
+  ImU32 gold = nw ? IM_COL32(255, 235, 40, 255) : IM_COL32(255, 206, 96, 255);
   float cx = o.x + z.x / 2;
   string T = titleBuf;
   for (char& c : T)
     if (c >= 'a' && c <= 'z') c -= 32;
-  float ts = 104 * u, tw = fBold->CalcTextSizeA(ts, 1e9f, 0, T.c_str()).x;
+  float ts = (nw ? 82 : 104) * u, tw = big->CalcTextSizeA(ts, 1e9f, 0, T.c_str()).x;
   if (tw > z.x * .9f) ts *= z.x * .9f / tw;
-  words(d, fBold, ts, {cx, o.y + (tall ? 96 : 34) * u}, IM_COL32(255, 252, 242, 255), T, .5f);
-  words(d, fHead, 58 * u, {cx, o.y + ((tall ? 96 : 34) * u + ts * 1.04f)}, IM_COL32(255, 206, 96, 255),
+  words(d, big, ts, {cx, o.y + (tall ? 96 : 34) * u}, IM_COL32(255, 252, 242, 255), T, .5f);
+  words(d, mid_, (nw ? 44 : 58) * u, {cx, o.y + ((tall ? 96 : 34) * u + ts * (nw ? 1.25f : 1.04f))}, gold,
         dateStr(rec.days[i].day * TICKS), .5f);
   // the last big thing that happened
   float span = n / float(LEN[secs]);  // days in a second of film
@@ -285,11 +289,20 @@ static void overlay_(ImVec2 o, ImVec2 z, float t) {
   float by = o.y + z.y - (tall ? 470 : 214) * u;
   if (best) {
     float a = clampv((span * 2.6f + 1 - (t - bi)) / (span * .5f), 0.f, 1.f);
-    ImVec2 q = fHead->CalcTextSizeA(50 * u, 1e9f, z.x * .86f, best->t.c_str());
-    d->AddRectFilled({cx - q.x / 2 - 26 * u, by - q.y - 14 * u}, {cx + q.x / 2 + 26 * u, by + 14 * u},
-                     IM_COL32(150, 32, 24, int(225 * a)), 5 * u);
-    d->AddText(fHead, 50 * u, {cx - q.x / 2, by - q.y}, IM_COL32(255, 250, 240, int(255 * a)), best->t.c_str(), nullptr,
-               z.x * .86f);
+    if (nw) {
+      float W_ = z.x * (tall ? .84f : .56f), h = newsWords(nullptr, 46 * u, {0, 0}, W_, best->t, a, true);
+      d->AddRectFilled({cx - W_ / 2 - 30 * u, by - h - 26 * u}, {cx + W_ / 2 + 30 * u, by + 14 * u},
+                       IM_COL32(12, 12, 12, int(236 * a)));
+      d->AddRectFilled({cx - W_ / 2 - 30 * u, by - h - 26 * u}, {cx + W_ / 2 + 30 * u, by - h - 20 * u},
+                       IM_COL32(255, 235, 40, int(255 * a)));
+      newsWords(d, 46 * u, {cx - W_ / 2, by - h - 6 * u}, W_, best->t, a, true);
+    } else {
+      ImVec2 q = fHead->CalcTextSizeA(50 * u, 1e9f, z.x * .86f, best->t.c_str());
+      d->AddRectFilled({cx - q.x / 2 - 26 * u, by - q.y - 14 * u}, {cx + q.x / 2 + 26 * u, by + 14 * u},
+                       IM_COL32(150, 32, 24, int(225 * a)), 5 * u);
+      d->AddText(fHead, 50 * u, {cx - q.x / 2, by - q.y}, IM_COL32(255, 250, 240, int(255 * a)), best->t.c_str(), nullptr,
+                 z.x * .86f);
+    }
     if (a > .3f) {
       V2 s = view::project(best->p);
       float r = 30 * u * (1 + .5f * std::fmod(t / std::max(.1f, span) * 1.6f, 1.f));
@@ -473,10 +486,10 @@ void replayDraw(const string& dir) {
   static const char* ln[] = {"15 seconds", "30 seconds", "60 seconds"};
   SetNextItemWidth(-1);
   if (Combo("##l", &secs, ln, 3)) play = 0;
-  static const char* lk[] = {"Every country in its own colour", "Friend and enemy colours"};
+  static const char* lk[] = {"Every country in its own colour", "Friend and enemy colours", "News video"};
   SetNextItemWidth(-1);
-  if (Combo("##k", &look, lk, kept->player >= 0 ? 2 : 1))
-    style.mode = look ? 0 : 1, G.player = kept->player, view::refreshColours();
+  if (Combo("##k", &look, lk, 3))
+    style.mode = look && kept->player >= 0 ? 0 : 1, style.news = look == 2, G.player = kept->player, view::refreshColours();
   static const char* le[] = {"Follow my fighting", "Follow the biggest changes", "Stay where I was looking"};
   SetNextItemWidth(-1);
   if (Combo("##e", &lens, le, 3)) plan();

@@ -195,6 +195,7 @@ int main(int argc, char** argv) {
         i = j + 1;
       }
     }
+    if (o.count("news")) ui::newsStyle(true);
     if (o.count("mode")) ui::style.mode = atoi(o["mode"].c_str());
     if (o.count("replay")) {  // format:length:look, and make the film straight away
       int f = 0, l = 0, k = 0;

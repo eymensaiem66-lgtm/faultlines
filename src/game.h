@@ -983,6 +983,7 @@ enum Layer {
   L_FORM,
   L_CRIME,
   L_PARTY,
+  L_NEWS,
   LAYERN
 };
 struct LayerDef {
@@ -998,6 +999,10 @@ struct LayerKey {
 void loadLayers(const string& dir);
 int layerColours(int layer, int who, vector<std::array<float, 3>>& col, vector<LayerKey>& key);  // 1 if one colour per town
 string layerText(int layer, int n, int town, int who);
+std::array<float, 3> newsColour(int n);  // the main colour of its flag
+int newsEmblem(int n);                   // cell in emblems.webp, or -1
+extern int newsFocus;                    // the country the headline is about
+int newsState(int n);                    // 0 not in the news, 1 at war, 2 trading strikes, 3 fighting rebels, 4 fresh peace
 int townFaith(int t), nationFaith(int n);
 void startTradeBlocs();
 bool sameMarket(int a, int b);

@@ -11,6 +11,11 @@ static const float FCOL[FAITHN][3] = {{.86f, .70f, .25f}, {.33f, .55f, .82f}, {.
                                       {.10f, .43f, .40f}, {.55f, .78f, .45f}, {.45f, .82f, .92f}, {.93f, .51f, .20f},
                                       {.98f, .76f, .50f}, {.80f, .27f, .27f}, {.88f, .45f, .60f}, {.58f, .60f, .64f}};
 static vector<uint8_t> tf;
+struct Look {
+  int cell;
+  std::array<float, 3> c;
+};
+static std::map<string, Look> looks;
 struct BlocDef {
   string name, tag;
   float c[3];
@@ -44,6 +49,16 @@ void loadLayers(const string& dir) {  // right after the world, while towns stil
       if (s == FKEY[i]) return i;
     return -1;
   };
+  {
+    std::ifstream q(dir + "/emblems.txt");
+    string s;
+    while (std::getline(q, s)) {
+      Look k;
+      char c[8];
+      if (s.size() > 5 && s[0] != '#' && sscanf(s.c_str(), "%7s %d %f %f %f", c, &k.cell, &k.c[0], &k.c[1], &k.c[2]) == 5)
+        looks[c] = k;
+    }
+  }
   std::ifstream f(dir + "/religion.txt");
   string l;
   while (std::getline(f, l)) {
@@ -198,6 +213,7 @@ const LayerDef LAYER[LAYERN] = {
     {"Formable nation", "What you hold of the nation you picked under World, Formable nations", true},
     {"Underworld", "Who runs the streets, and where the drugs go", true},
     {"Parties", "The strongest party in every town", true},
+    {"News video", "The map as a news clip would show it, with the latest stories", false},
 };
 using C3 = std::array<float, 3>;
 static C3 ramp(float x, C3 a, C3 b, C3 c) {
@@ -235,6 +251,60 @@ static float wealth(int t) {
   return clampv((std::log(W.town[t].money / std::max(.0005f, W.town[t].pop) + .02f) + 2.6f) / 4.4f, 0.f, 1.f);
 }
 static float muscle(int n) { return clampv(std::log10(power(n) + 1) / 4.2f, 0.f, 1.f); }
+int newsFocus = -1;
+int newsState(int n) {
+  static vector<uint8_t> st;
+  static int tick = -1;
+  static size_t key = 0;
+  size_t k = G.wars.size() * 977 + G.clashes.size() * 31 + G.log.size() + G.nat.size() * 7919;
+  if (tick != G.tick || k != key || st.size() != G.nat.size()) {
+    tick = G.tick, key = k;
+    st.assign(G.nat.size(), 0);
+    auto up = [&](int a, int s) {
+      if (a >= 0 && a < (int)st.size() && G.nat[a].alive && (!st[a] || s < st[a])) st[a] = (uint8_t)s;
+    };
+    for (auto& e : G.log)
+      if (e.kind == 4 && G.tick - e.tick < 45 * TICKS)
+        for (int a = 0; a < (int)G.nat.size(); a++)
+          if (G.nat[a].alive && G.nat[a].name.size() > 3 && e.t.find(G.nat[a].name) != string::npos) up(a, 4);
+    for (auto& w : G.wars) {
+      auto states = [&](const vector<int>& v) {
+        for (int a : v)
+          if (a >= 0 && a < (int)G.nat.size() && G.nat[a].kind == STATE) return true;
+        return false;
+      };
+      int s = states(w.A) && states(w.B) ? 1 : 3;
+      for (int a : w.A) up(a, s);
+      for (int b : w.B) up(b, s);
+    }
+    for (auto& c : G.clashes) up(c.a, 2), up(c.b, 2);
+  }
+  return n >= 0 && n < (int)st.size() ? st[n] : 0;
+}
+static const Look* lookOf(int n) {
+  auto& N = G.nat[n];
+  if (N.flag < 0 || N.kind != STATE) return nullptr;  // it flies its own flag now
+  auto it = looks.find(N.code);
+  return it == looks.end() ? nullptr : &it->second;
+}
+int newsEmblem(int n) {
+  auto* l = lookOf(n);
+  return l ? l->cell : -1;
+}
+C3 newsColour(int n) {
+  if (auto* l = lookOf(n)) return l->c;
+  auto& N = G.nat[n];
+  C3 best = {N.col[0], N.col[1], N.col[2]};
+  float top = .35f;
+  if (N.flag < 0)
+    for (auto& c : N.custom.c) {
+      float hi = std::max({c[0], c[1], c[2]}), lo = std::min({c[0], c[1], c[2]});
+      if (hi - lo > top) top = hi - lo + .12f, best = {c[0], c[1], c[2]};  // the first stripe counts most
+    }
+  return best;
+}
+static const C3 NEWSC[5] = {{0, 0, 0}, {.94f, .13f, .13f}, {.98f, .82f, .10f}, {.93f, .50f, .13f}, {.20f, .78f, .36f}};
+static const char* NEWST[5] = {"", "At war", "Trading strikes", "Fighting rebels", "Peace this month"};
 int layerColours(int L, int who, vector<C3>& col, vector<LayerKey>& key) {
   int N = (int)G.nat.size();
   key.clear();
@@ -335,6 +405,12 @@ int layerColours(int L, int who, vector<C3>& col, vector<LayerKey>& key) {
     auto& c = G.nat[n];
     if (!c.alive) continue;
     switch (L) {
+      case L_NEWS:
+        if (newsState(n) || n == newsFocus)
+          col[n] = newsColour(n);  // black means no colour
+        else
+          col[n] = {0, 0, 0};
+        break;
       case L_KIND: {
         C3 k = c.kind == MILITANT   ? RED
                : c.kind == UPRISING ? C3{.90f, .60f, .22f}
@@ -397,6 +473,8 @@ int layerColours(int L, int who, vector<C3>& col, vector<LayerKey>& key) {
   }
   std::stable_sort(key.begin(), key.end(), [](const LayerKey& a, const LayerKey& b) { return a.n > b.n; });
   if (L == L_LIKES) scale("Dislike", "Neutral", "Like", RED, SAND, GRN), key.push_back({"At war", {.45f, .06f, .06f}, 0});
+  if (L == L_NEWS)
+    for (int i = 1; i < 5; i++) key.push_back({NEWST[i], {NEWSC[i][0], NEWSC[i][1], NEWSC[i][2]}, 0});
   if (L == L_STAB) scale("Falling apart", "Shaky", "Solid", RED, SAND, GRN);
   if (L == L_ARMY) scale("Weak", "Middling", "Strongest", DARK, BLUE, PALE);
   return 0;
@@ -409,6 +487,12 @@ string layerText(int L, int n, int t, int who) {
       return c.lord >= 0      ? "Answers to " + G.nat[c.lord].name
              : c.sponsor >= 0 ? string(KIND[c.kind]) + ", backed by " + G.nat[c.sponsor].name
                               : KIND[c.kind];
+    case L_NEWS: {
+      string r;
+      for (int m = 0; m < (int)G.nat.size() && r.size() < 70; m++)
+        if (m != n && G.nat[m].alive && atWar(n, m)) r += (r.empty() ? "" : ", ") + G.nat[m].name;
+      return r.empty() ? NEWST[newsState(n)] : "Fighting " + r;
+    }
     case L_GOV:
       return IDEO[c.ideo];
     case L_FAITH:

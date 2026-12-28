@@ -540,6 +540,10 @@ static void drugLines() {
   }
 }
 
+/* ---------- the news look ---------- */
+bool newsMap = false;
+#include "newsmap.inl"
+
 /* ---------- names on the map ---------- */
 static void nationLabels(float dt) {
   nlT -= dt;
@@ -571,6 +575,10 @@ static void nationLabels(float dt) {
     for (size_t n = 0; n < s.size(); n++)
       if (s[n][2] > 0) nl.push_back({(int)n, {s[n][0], s[n][1]}, s[n][2]});
     std::sort(nl.begin(), nl.end(), [](const NLabel& a, const NLabel& b) { return a.r > b.r; });
+  }
+  if (style.news) {
+    newsLabels();
+    return;
   }
   vector<ImVec4> used;
   for (auto& l : nl) {
@@ -610,7 +618,8 @@ static void nationLabels(float dt) {
   }
 }
 static void townLabels() {
-  if (cam.z < 2.2f) return;
+  if (cam.z < (style.news ? 5 : 2.2f)) return;
+  ImFont* F = style.news ? fNewsS : fHead;
   static vector<uint8_t> occ;
   int gw = int(ImGui::GetIO().DisplaySize.x / (12 * S)) + 2, gh = int(ImGui::GetIO().DisplaySize.y / (12 * S)) + 2;
   occ.assign(gw * gh, 0);
@@ -630,7 +639,7 @@ static void townLabels() {
     if (shown > lim) break;
     V2 p = view::project(w.p);
     float sz = (w.pop > 3 ? 17 : w.pop > .5f ? 15 : 13) * S * (cam.z < 5 ? .9f : 1);
-    ImVec2 z = fHead->CalcTextSizeA(sz, 1e9f, 0, w.name.c_str());
+    ImVec2 z = F->CalcTextSizeA(sz, 1e9f, 0, w.name.c_str());
     int x0 = int((p.x - 5 * S) / (12 * S)), x1 = int((p.x + z.x + 10 * S) / (12 * S)), y0 = int((p.y - z.y / 2) / (12 * S)),
         y1 = int((p.y + z.y / 2) / (12 * S));
     bool bad = x0 < 0 || y0 < 0 || x1 >= gw || y1 >= gh;
@@ -651,12 +660,13 @@ static void townLabels() {
     bool war = G.player >= 0 && atWar(G.player, hold(t));
     if (cap) {
       dl->AddRectFilled({p.x - r - 1, p.y - r - 1}, {p.x + r + 1, p.y + r + 1}, IM_COL32(10, 10, 12, 230));
-      dl->AddRectFilled({p.x - r, p.y - r}, {p.x + r, p.y + r}, IM_COL32(255, 214, 110, 255));
+      dl->AddRectFilled({p.x - r, p.y - r}, {p.x + r, p.y + r},
+                        style.news ? IM_COL32(255, 235, 40, 255) : IM_COL32(255, 214, 110, 255));
     } else {
       dl->AddCircleFilled(iv(p), r + 1, IM_COL32(10, 10, 12, 220), 14);
       dl->AddCircleFilled(iv(p), r, war ? IM_COL32(255, 160, 150, 255) : IM_COL32(240, 240, 235, 255), 14);
     }
-    outText(dl, fHead, sz, {p.x + r + 4 * S, p.y - z.y / 2}, war ? IM_COL32(255, 205, 198, 245) : IM_COL32(250, 248, 240, 245),
+    outText(dl, F, sz, {p.x + r + 4 * S, p.y - z.y / 2}, war ? IM_COL32(255, 205, 198, 245) : IM_COL32(250, 248, 240, 245),
             w.name.c_str(), 170);
     auto& s = G.ts[t];
     if (cam.z > 12) {
@@ -1049,9 +1059,11 @@ void drawMap(float dt) {
     if (cam.z > 5) townLabels();
     return;
   }
+  if (style.news) newsEdges({0, 0}, ImGui::GetIO().DisplaySize);
   if (crimeMap) drugLines();
   nationLabels(dt);
   townLabels();
+  if (newsMap) newsTarget();
   traffic(dt);
   for (auto& u : G.units)
     if (!u.dead && u.path.size() && (sel.count(u.id) || (showOrders && u.nat == G.player)) && (vis(u.p, 20)))

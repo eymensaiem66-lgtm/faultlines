@@ -18,7 +18,7 @@ static int ecoTab = -1, underTab = -1, roleTab = -1, boxTab = -1;
 static ImFont *fMast, *fNews, *fPrint;
 static void loadPrefs();
 static void savePrefs();
-unsigned flagTex;
+unsigned flagTex, emblemTex, glowTex;
 float flagH = 540;
 const ImVec4 cGood(.47f, .78f, .49f, 1), cBad(.93f, .42f, .37f, 1), cGold(.95f, .76f, .36f, 1), cDim(.56f, .60f, .66f, 1),
     cBlue(.45f, .72f, .96f, 1);
@@ -26,7 +26,8 @@ int chipHover = -1, battleHover = -1, battleSel = -1, airShow = -1, overlay = 0;
 std::set<int> sel;
 bool showAll = false, showOrders = true, showUnits = true, boxing = false;
 static string saveDir, assetDir;
-static bool hidden = false, helpOpen = false;
+static bool hidden = false, helpOpen = false, newsLook = false;
+ImFont *fNewsB, *fNewsS;
 enum Tool {
   T_NONE,
   T_BUILD,
@@ -168,11 +169,19 @@ void init(float sc, const string& assets, const string& saves) {
   fMast = io.Fonts->AddFontFromFileTTF((assets + "/mast.ttf").c_str(), 40 * S);
   fNews = io.Fonts->AddFontFromFileTTF((assets + "/headline.ttf").c_str(), 40 * S);
   fPrint = io.Fonts->AddFontFromFileTTF((assets + "/print.ttf").c_str(), 16 * S);
+  for (auto [f, n] : {std::pair<ImFont**, const char*>{&fNewsS, "/news.ttf"}, {&fNewsB, "/newsbold.ttf"}}) {
+    *f = io.Fonts->AddFontFromFileTTF((assets + n).c_str(), 16 * S);
+    ImFontConfig q;
+    q.MergeMode = true;
+    io.Fonts->AddFontFromFileTTF((assets + "/body.ttf").c_str(), 16 * S, &q);  // letters the first one doesn't have
+  }
   loadPrefs();
   io.FontDefault = fBody;
   int w, h;
   flagTex = view::loadTexture(assets + "/flags.png", &w, &h);
   if (h) flagH = (float)h;
+  emblemTex = view::loadTexture(assets + "/emblems.webp");
+  glowTex = view::spriteTexture(0);
   StyleColorsDark();
   auto& s = GetStyle();
   s.WindowRounding = 2;
@@ -437,6 +446,8 @@ static void topBar() {
       for (int i = 0; i < 6; i++)
         if (MenuItem(ov[i], nullptr, overlay == i)) overlay = i;
       Separator();
+      MenuItem("News video look", nullptr, &newsLook);
+      tip("Grey ground and black sea. Works with every layer and view.");
       MenuItem("Supply lines", "L", &style.supply);
       MenuItem("Roads and rail", nullptr, &style.roads);
       MenuItem("Borders", nullptr, &style.borders);
@@ -1301,6 +1312,7 @@ static void stepLayer(int d) {
   setLayer(l >= LAYERN ? -1 : l < -1 ? LAYERN - 1 : l);
 }
 void showLayer(int l) { setLayer(l); }
+void newsStyle(bool on_) { newsLook = on_; }
 static int layerFor() {
   return likeWho >= 0 && likeWho < (int)G.nat.size() && G.nat[likeWho].alive ? likeWho : G.player >= 0 ? G.player : 0;
 }
@@ -1338,52 +1350,54 @@ static void layerMenu() {
 static void layerPanel() {
   if (layer < 0) return;
   auto d = GetIO().DisplaySize;
-  SetNextWindowPos({12 * S, 70 * S}, ImGuiCond_Always);
-  SetNextWindowBgAlpha(.86f);
-  SetNextWindowSizeConstraints({225 * S, 0}, {300 * S, d.y - 330 * S});
-  Begin("##layer", nullptr,
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
-            ImGuiWindowFlags_AlwaysAutoResize);
-  if (ArrowButton("##b", ImGuiDir_Left)) stepLayer(-1);
-  SameLine();
-  if (ArrowButton("##f", ImGuiDir_Right)) stepLayer(1);
-  if (layer >= 0) {
+  if (layer != L_NEWS) {
+    SetNextWindowPos({12 * S, 70 * S}, ImGuiCond_Always);
+    SetNextWindowBgAlpha(.86f);
+    SetNextWindowSizeConstraints({225 * S, 0}, {300 * S, d.y - 330 * S});
+    Begin("##layer", nullptr,
+          ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+              ImGuiWindowFlags_AlwaysAutoResize);
+    if (ArrowButton("##b", ImGuiDir_Left)) stepLayer(-1);
     SameLine();
-    PushFont(fHead, 18 * S);
-    TextUnformatted(LAYER[layer].name);
-    PopFont();
-    SameLine(std::max(GetWindowWidth() - 30 * S, GetItemRectSize().x + 80 * S));
-    if (SmallButton("x")) setLayer(-1);
-  }
-  if (layer >= 0) {
-    PushTextWrapPos(285 * S);
-    if (layer == L_LIKES) {
-      int w = layerFor();
-      flagName(w, 22);
-    }
-    TextDisabled("%s", LAYER[layer].what);
-    PopTextWrapPos();
-    auto* L = GetWindowDrawList();
-    size_t k = 0;
-    for (auto& e : layKey) {
-      if (k++ > 21) {
-        TextDisabled("and %d more", (int)(layKey.size() - 22));
-        break;
-      }
-      auto p = GetCursorScreenPos();
-      float h = GetTextLineHeight();
-      L->AddRectFilled({p.x, p.y + 2 * S}, {p.x + 20 * S, p.y + h - 1 * S}, ColorConvertFloat4ToU32({e.c[0], e.c[1], e.c[2], 1}),
-                       2 * S);
-      Dummy({22 * S, h});
+    if (ArrowButton("##f", ImGuiDir_Right)) stepLayer(1);
+    if (layer >= 0) {
       SameLine();
-      TextUnformatted(e.name.c_str());
-      if (e.n > 0) {
+      PushFont(fHead, 18 * S);
+      TextUnformatted(LAYER[layer].name);
+      PopFont();
+      SameLine(std::max(GetWindowWidth() - 30 * S, GetItemRectSize().x + 80 * S));
+      if (SmallButton("x")) setLayer(-1);
+    }
+    if (layer >= 0) {
+      PushTextWrapPos(285 * S);
+      if (layer == L_LIKES) {
+        int w = layerFor();
+        flagName(w, 22);
+      }
+      TextDisabled("%s", LAYER[layer].what);
+      PopTextWrapPos();
+      auto* L = GetWindowDrawList();
+      size_t k = 0;
+      for (auto& e : layKey) {
+        if (k++ > 21) {
+          TextDisabled("and %d more", (int)(layKey.size() - 22));
+          break;
+        }
+        auto p = GetCursorScreenPos();
+        float h = GetTextLineHeight();
+        L->AddRectFilled({p.x, p.y + 2 * S}, {p.x + 20 * S, p.y + h - 1 * S},
+                         ColorConvertFloat4ToU32({e.c[0], e.c[1], e.c[2], 1}), 2 * S);
+        Dummy({22 * S, h});
         SameLine();
-        TextDisabled("%d", e.n);
+        TextUnformatted(e.name.c_str());
+        if (e.n > 0) {
+          SameLine();
+          TextDisabled("%d", e.n);
+        }
       }
     }
+    End();
   }
-  End();
   if (layer < 0 || GetIO().WantCaptureMouse || chipHover >= 0 || fleetHover >= 0 || battleHover >= 0) return;
   ImVec2 m = GetIO().MousePos;
   int c = W.cell(view::unproject({m.x, m.y}));
@@ -2732,7 +2746,9 @@ static void battleWin() {
   End();
   if (!o) battleSel = -1;
 }
+#include "newsui.inl"
 static void newsWin() {
+  if (newsMap) return;  // the ticker has it
   auto d = GetIO().DisplaySize;
   SetNextWindowPos({12 * S, d.y - 12 * S}, ImGuiCond_Always, {0, 1});
   SetNextWindowSize({std::min(400 * S, d.x * .28f), 0});
@@ -2859,7 +2875,7 @@ static void paperWin() {
         in = 1 - (1 - in) * (1 - in);
         float w = 330 * S;
         ImVec2 z = fNews->CalcTextSizeA(25 * S, 1e9f, w - 28 * S, p.head.c_str());
-        SetNextWindowPos({12 * S - (1 - in) * (w + 20), 78 * S});
+        SetNextWindowPos({(newsMap ? 376 : 12) * S - (1 - in) * (newsMap ? 0 : w + 20), (newsMap ? 72 : 78) * S});
         SetNextWindowSize({w, z.y + 58 * S});
         PushStyleColor(ImGuiCol_WindowBg, {.915f, .885f, .815f, 1});
         PushStyleVar(ImGuiStyleVar_WindowPadding, {14 * S, 8 * S});
@@ -3073,7 +3089,7 @@ static void msgToast() {
   }
   auto d = GetIO().DisplaySize;
   float in = 1 - std::pow(1 - clampv(t * 3, 0.f, 1.f), 3.f), w = 370 * S;
-  SetNextWindowPos({d.x - 12 * S + (1 - in) * (w + 20), d.y - 12 * S}, ImGuiCond_Always, {1, 1});
+  SetNextWindowPos({d.x - 12 * S + (1 - in) * (w + 20), d.y - (newsMap ? 38 : 12) * S}, ImGuiCond_Always, {1, 1});
   SetNextWindowSize({w, 0});
   Begin("##msg", nullptr,
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
@@ -4259,7 +4275,9 @@ void frame(float dt) {
   for (auto& c : G.clashes) k = k * 31 + c.a * 257 + c.b;
   if (k != wk) wk = k, view::refreshColours();
   refreshLayer(dt);
+  newsFrame(dt);
   drawMap(dt);
+  if (!menu) newsCard();
   auto* fd = GetBackgroundDrawList();
   if ((on("Factions") || menu) && specInit && spec.town >= 0) {
     V2 c = W.node[spec.town];
