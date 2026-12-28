@@ -99,7 +99,7 @@ float marketOf(int f) {
   for (int n = 0; n < (int)G.nat.size(); n++)
     if (G.nat[n].alive)
       for (int g : FIELD[f].good) s += std::max(0.f, G.eco[n].need[g]);
-  return s * (f == F_MEDIA ? .12f : .3f);
+  return s * (f == F_MEDIA ? .12f : .3f) * G.boom;
 }
 float siteCap(const Corp& c) {
   float s = 0;
@@ -244,7 +244,10 @@ string corpSell(int i) {
   return "";
 }
 float ideaCost(const Corp& c, int k) { return (1.2f + 2.2f * k) * (1 + c.done * .25f); }
-float ideaOdds(const Corp& c, int k) { return clampv(.72f - .13f * k + (c.quality - 40) * .004f + c.lab * 1.6f, .1f, .95f); }
+float ideaOdds(const Corp& c, int k) {
+  if (c.mine && boxed(BX_LUCK)) return 1;
+  return clampv(.72f - .13f * k + (c.quality - 40) * .004f + c.lab * 1.6f, .1f, .95f);
+}
 string corpIdea(int k) {
   ME;
   if (c->idea >= 0) return "Your people are busy with another project";
@@ -326,10 +329,24 @@ string corpShares(int what) {
 string corpBuy(int i) {
   ME;
   if (i < 0 || i >= (int)G.corps.size() || i == G.role.id || !G.corps[i].alive) return "Not possible";
-  auto& o = G.corps[i];
-  float k = o.value * 1.35f;
+  float k = G.corps[i].value * 1.35f;
   if (c->cash < k && !fr) return "You need " + std::to_string((int)std::ceil(k)) + " billion";
   if (!fr) c->cash -= k;
+  return boxMerge(G.role.id, i);
+}
+static void callHome(Corp& c) {  // its soldiers leave wherever they are
+  for (auto& d : c.deal)
+    for (int u : d.units)
+      if (auto* x = unitById(u)) x->dead = true, c.men += 1;
+  c.deal.clear();
+}
+string boxMerge(int by, int i) {
+  int N = (int)G.corps.size();
+  if (by < 0 || i < 0 || by >= N || i >= N || by == i || !G.corps[i].alive || !G.corps[by].alive) return "Pick two companies";
+  if (G.corps[i].mine) return "That's you";
+  auto* c = &G.corps[by];
+  auto& o = G.corps[i];
+  callHome(o);
   c->cash += o.cash, c->debt += o.debt;
   float a = siteCap(*c), b = siteCap(o), s = std::max(1e-5f, a + b);
   bool same = o.field == c->field;
@@ -360,6 +377,21 @@ string corpLoan(double v) {
   c->debt -= v, c->cash -= v;
   return "";
 }
+static void sendMen(Corp& c, Contract& d) {
+  c.men = std::max(0.f, c.men - d.qty);
+  int t = G.nat[d.nat].cap;
+  if (hold(t) != d.nat) t = bigTown(d.nat);
+  Template tp{"Hired Brigade", {MOTOR, INF, INF, RECON}};
+  for (int k = 0; k < (int)d.qty; k++) {
+    auto& u = addUnit(d.nat, tp, t);
+    u.name = c.name + ", " + std::to_string(++c.done) + ". company";
+    u.org = .9f;
+    u.mode = d.nat == G.player ? DEFEND : ATTACK;
+    d.units.push_back(u.id);
+  }
+  G.nat[d.nat].stock[RIFLE] += 900 * d.qty;
+  c.pull[d.nat] = std::min(1.f, c.pull[d.nat] + .08f);
+}
 string takeOffer(int i) {
   ME;
   if (i < 0 || i >= (int)G.offers.size()) return "Too late, it's gone";
@@ -369,19 +401,7 @@ string takeOffer(int i) {
   if (!live(d.nat)) return "They're gone";
   if (c->field == F_SOLDIERS) {
     if (c->men < d.qty) return "You don't have enough men free";
-    c->men -= d.qty;
-    int t = G.nat[d.nat].cap;
-    if (hold(t) != d.nat) t = bigTown(d.nat);
-    Template tp{"Hired Brigade", {MOTOR, INF, INF, RECON}};
-    for (int k = 0; k < (int)d.qty; k++) {
-      auto& u = addUnit(d.nat, tp, t);
-      u.name = c->name + ", " + std::to_string(++c->done) + ". company";
-      u.org = .9f;
-      u.mode = d.nat == G.player ? DEFEND : ATTACK;
-      d.units.push_back(u.id);
-    }
-    G.nat[d.nat].stock[RIFLE] += 900 * d.qty;
-    c->pull[d.nat] = std::min(1.f, c->pull[d.nat] + .08f);
+    sendMen(*c, d);
   } else if (G.nat[d.nat].kind == MILITANT || atWar(d.nat, c->nat) || G.nat[c->nat].sanction[d.nat] ||
              opinion(c->nat, d.nat) < -45) {
     c->heat += 18;
@@ -401,7 +421,7 @@ string corpCoup(int n) {  // hired guns, or enough friends, and the country is y
        friends = c->pull[n] > .85f && c->value > yearOf(n) * .25f;
   if (!guns && !friends && !fr)
     return "You need far more men than their army can stop, or a small country whose government is already in your pocket";
-  if (guns && !friends && rnd() < .35f) {
+  if (guns && !friends && !boxed(BX_LUCK) && rnd() < .35f) {
     c->men *= .4f, c->heat += 40, c->pull[n] = 0;
     say("Hired soldiers tried to take over " + N.name + " and failed", 2, W.node[N.cap], {n, c->nat});
     return "It failed. The men who came back aren't talking";
@@ -422,7 +442,7 @@ string corpCoup(int n) {  // hired guns, or enough friends, and the country is y
 
 /* ---------- events ---------- */
 static void events_(Corp& c) {
-  if (G.asks.size() || rnd() > .014f) return;
+  if (boxed(BX_NOASK) || G.asks.size() || rnd() > .014f) return;
   float v = G.role.due = (float)std::max(.05, std::min({c.value * .016, 20., c.cash * .5}));
   char b[32];
   snprintf(b, 32, "$%.1fB", v);
@@ -703,6 +723,7 @@ void corpsDay() {
       float fame = clampv(4 + 260 * std::sqrt(std::max(0.f, c.ads)) * .8f + c.share * 90 - c.heat * .2f, 0.f, 95.f);
       c.brand += (fame - c.brand) * .005f;
       c.heat = std::max(0.f, c.heat * .99f - .03f);
+      if (c.mine && G.instant) c.ideaLeft = std::min(c.ideaLeft, 1);
       if (c.idea >= 0 && --c.ideaLeft <= 0) {
         bool ok = rnd() < ideaOdds(c, c.idea);
         if (ok) {
@@ -733,6 +754,7 @@ void corpsDay() {
           p.hp = clampv(p.hp - bad * .2f, .1f, 1.f);
           bool take = atWar(n, c.nat) || (G.nat[n].ideo == SOCIALIST && n != c.nat && G.nat[c.nat].ideo != SOCIALIST &&
                                           G.nat[n].stab < 60 && rnd() < .004f * (1 - (c.pull.count(n) ? c.pull[n] : 0)));
+          if (c.mine && boxed(BX_SOLID)) take = false, p.hp = 1;
           if (take && c.site.size() > 1) {
             if (c.mine)
               say(G.nat[n].name + " has seized your " + string(FIELD[f].site) + " in " + W.town[p.town].name, 2, W.node[p.town],
@@ -748,7 +770,8 @@ void corpsDay() {
       if (c.log.size() > 720) c.log.erase(c.log.begin(), c.log.begin() + 120);
       if (c.mine) {
         if (c.cash < 0) c.debt -= c.cash, c.cash = 0;
-        if (c.debt > c.value * 1.4 + 3) {
+        if (boxed(BX_SOLID)) c.heat = 0;
+        if (c.debt > c.value * 1.4 + 3 && !boxed(BX_SOLID)) {
           say(c.name + " is bankrupt", 2, W.node[c.hq], {c.nat});
           c.alive = false, c.mine = false, G.over = true;
         }
@@ -759,6 +782,7 @@ void corpsDay() {
         }
         continue;
       }
+      if (boxed(BX_RIVALS)) continue;
       // the others think once a week
       if ((d + int(&c - &G.corps[0])) % 7) continue;
       c.lab = clampv(c.lab + (rnd() - .5f) * .01f, .01f, .12f);
@@ -785,11 +809,73 @@ void corpsDay() {
   if (auto* c = myCorp())
     if (c->alive) {
       events_(*c);
-      if (c->stake < .5f && G.asks.empty() && rnd() < .0025f * (.6f - c->stake) * 4)
+      if (c->stake < .5f && !boxed(BX_SOLID) && G.asks.empty() && rnd() < .0025f * (.6f - c->stake) * 4)
         askPlayer(41, c->nat, 0, "Somebody wants the whole company",
                   "A group of investors has been buying your shares and offers the others a good price. You own less than half, "
                   "so you could lose it all.",
                   {"Sell and walk away", "Fight them off"});
       if (!live(c->nat)) c->nat = hold(c->hq);
     }
+}
+
+/* ---------- sandbox ---------- */
+static bool ok_(int i) { return i >= 0 && i < (int)G.corps.size() && G.corps[i].alive; }
+void boxWorth(int i) {
+  if (ok_(i)) G.corps[i].value = worth(G.corps[i]);
+}
+void boxSite(int i, int t, float add) {
+  if (!ok_(i) || t < 0 || t >= W.NT) return;
+  auto& c = G.corps[i];
+  bool hit = false;
+  for (size_t k = 0; k < c.site.size(); k++)
+    if (c.site[k].town == t) {
+      hit = true;
+      c.site[k].size = std::min(500.f, c.site[k].size + add), c.site[k].hp = 1;
+      if (c.site[k].size < .5f) {
+        if (c.site.size() > 1)
+          c.site.erase(c.site.begin() + k);
+        else
+          c.site[k].size = 1;
+      }
+      break;
+    }
+  if (!hit && add > 0 && c.site.size() < 1500) c.site.push_back({t, add, 1});
+  boxWorth(i);
+}
+string boxClose(int i) {
+  if (!ok_(i)) return "Pick a company";
+  auto& c = G.corps[i];
+  if (c.mine) return "That's you";
+  callHome(c);
+  c.alive = false;
+  c.site.clear();
+  say(c.name + " has closed its doors", 5, W.node[c.hq], {c.nat});
+  return "";
+}
+string boxHire(int i, int n, int q, int days) {
+  if (!ok_(i) || !live(n)) return "Pick a company and a country";
+  auto& c = G.corps[i];
+  if (c.field != F_SOLDIERS) return "Only private armies have soldiers to send";
+  if (c.deal.size() >= 40) return "It's fighting in enough places already";
+  if (townsOf(n).empty()) return G.nat[n].name + " holds no towns";
+  Contract d;
+  q = clampv(q, 1, 60);
+  d.id = G.uid++, d.nat = n, d.qty = d.left = (float)q, d.days = clampv(days, 1, 3650), d.till = G.day() + d.days;
+  d.pay = .0015f * q;
+  c.men = std::max(c.men, (float)q);
+  sendMen(c, d);
+  c.deal.push_back(d);
+  say(c.name + " is now fighting for " + G.nat[n].name, 5, W.node[G.nat[n].cap], {n, c.nat});
+  return "";
+}
+string boxOrder(int i, int n, int eq, float q) {
+  if (!ok_(i) || !live(n) || eq < 0 || eq >= EQN) return "Pick a company and a country";
+  auto& c = G.corps[i];
+  if (c.field != F_ARMS) return "Only arms makers take orders like that";
+  if (c.deal.size() >= 40) return "Its books are full";
+  Contract d;
+  d.id = G.uid++, d.nat = n, d.eq = (uint8_t)eq, d.qty = d.left = clampv(std::floor(q), 1.f, 1e6f);
+  d.pay = d.qty * EQ[eq].money * .22f, d.days = 365, d.till = G.day() + 365;
+  c.deal.push_back(d);
+  return "";
 }

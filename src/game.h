@@ -605,6 +605,8 @@ struct Game {
   vector<Boom> booms;
   int aiWars = 1;
   bool freeze = false, freeAll = false, instant = false;
+  uint32_t box = 0;  // sandbox rules for politics and companies
+  float boom = 1;    // how much the world buys
   float aiAggr = 1;
   bool over = false;
   int y0 = 2027, m0 = 1, d0 = 1;  // the first day
@@ -617,6 +619,17 @@ struct Game {
   int day() const { return tick / TICKS; }
 };
 extern Game G;
+enum Box : uint32_t {
+  BX_SAFE = 1,     // the police never touch the player's party
+  BX_LUCK = 2,     // whatever the player tries works
+  BX_FAIR = 4,     // every vote is counted honestly
+  BX_NOVOTE = 8,   // no elections
+  BX_CALM = 16,    // crowds never bring a government down
+  BX_NOASK = 32,   // no surprises for the player's company
+  BX_SOLID = 64,   // it can't go bankrupt, be bought, fined or seized
+  BX_RIVALS = 128  // other companies stand still
+};
+inline bool boxed(Box b) { return G.box & b; }
 
 /* ---------- lookups ---------- */
 float rnd();
@@ -896,6 +909,14 @@ string corpBuild(int town), corpSell(int i), corpIdea(int k), corpLobby(int n, i
     corpLoan(double v), takeOffer(int i), corpCoup(int n);
 float ideaCost(const Corp& c, int k), ideaOdds(const Corp& c, int k);
 void corpAnswer(int kind, int from, int data, int opt);
+
+// sandbox: change parties and companies by hand. These skip every cost and check that belongs to the game itself
+void setShare(int n, int id, float v, bool seats);  // the others make room
+string dropParty(int n, int id), mergeParty(int n, int from, int into);
+void voteNow(int n), crowdWins(int n, int id);
+void boxSite(int corp, int town, float add), boxWorth(int corp);
+string boxMerge(int buyer, int bought), boxClose(int corp), boxHire(int corp, int n, int brigades, int days),
+    boxOrder(int corp, int n, int eq, float qty);
 
 // nations you can form
 const int LAYOUTN = 21, EMBLEMN = 27;

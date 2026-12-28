@@ -509,6 +509,7 @@ void holdVote(int n, bool snap) {
   auto& c = G.nat[n];
   if (r.p.size() < 2) return;
   auto v = polls(n);
+  if (boxed(BX_FAIR)) r.fair = 9;
   float free = r.fair / 9, s = 0;
   bool mineHere = G.role.kind == 1 && G.role.nat == n;
   vector<float> got(v.size());
@@ -700,12 +701,14 @@ static void nudge(int n, int id, float k) {  // win or lose support, taken from 
   p.votes = v;
 }
 static bool caught(float k) {
+  if (boxed(BX_SAFE)) return false;
   auto* p = myParty();
   int n = G.role.nat;
   float c = k * (.4f + police(n)) * (1 - .7f * p->reach[H_POLICE]) * (p->sort == S_CELL ? .55f : 1);
   return rnd() < c;
 }
 static void arrests(float k, const string& why) {
+  if (boxed(BX_SAFE)) return;
   auto* p = myParty();
   int n = G.role.nat;
   p->heat = std::min(100.f, p->heat + 22 * k);
@@ -730,6 +733,7 @@ float confidence(vector<int>* yes) {
     } else if (i == r->lead)
       s += p.seats * bad * .12f;  // a few of their own
   }
+  if (boxed(BX_LUCK)) s = std::max(s, .51f);
   return s;
 }
 string deed(int d, int a) {
@@ -743,9 +747,9 @@ string deed(int d, int a) {
   auto k = deedCost(d, a);
   bool open = d == D_BRANCH || d == D_RALLY || d == D_ADS || d == D_CONFID || d == D_PACT || d == D_LAW;
   if (p->banned && open) return "You are banned. Work in the street and in the shadows until that changes";
-  if (R.cd[d] > G.day())
-    return "Not again so soon. Wait " + std::to_string(R.cd[d] - G.day()) + (R.cd[d] - G.day() == 1 ? " more day" : " more days");
   bool fr = G.freeAll;
+  if (R.cd[d] > G.day() && !fr)
+    return "Not again so soon. Wait " + std::to_string(R.cd[d] - G.day()) + (R.cd[d] - G.day() == 1 ? " more day" : " more days");
   if (R.cap < k.cap && !fr) return "You need " + std::to_string((int)k.cap) + " influence for that. It builds up every day";
   if (p->cash < k.cash && !fr) return "The party can't afford it";
   bool shy = r->fair < 4;
@@ -799,6 +803,7 @@ string deed(int d, int a) {
                   : a == 1 ? clampv((inWar(n) ? .35f : 0) + c.tired * .03f, 0.f, 1.f)
                            : clampv(G.crime[n].corrupt * 1.4f - .15f, 0.f, 1.f);
       hit *= .4f + p->reach[H_MEDIA];
+      if (boxed(BX_LUCK)) hit = std::max(hit, .8f);
       if (hit < .12f) {
         nudge(n, R.id, -.02f);
         return "It didn't stick. People don't see it that way";
@@ -831,7 +836,7 @@ string deed(int d, int a) {
     case D_PACT: {
       auto& o = r->p[a];
       float gap = std::fabs(LEAN[o.lean].at - LEAN[p->lean].at);
-      if (rnd() < gap * .9f + (o.votes > p->votes * 1.5f ? .5f : 0)) return o.name + " said no";
+      if (!boxed(BX_LUCK) && rnd() < gap * .9f + (o.votes > p->votes * 1.5f ? .5f : 0)) return o.name + " said no";
       float v = o.votes * .55f;
       o.votes -= v, p->votes += v, o.base = o.votes, p->base = p->votes;
       p->men += o.men * .3f;
@@ -843,7 +848,7 @@ string deed(int d, int a) {
       r->street += add;
       c.stab -= add * .12f;
       nudge(n, R.id, .02f);
-      if (rnd() < police(n) * (shy ? .75f : .22f)) {  // the police charge
+      if (!boxed(BX_SAFE) && rnd() < police(n) * (shy ? .75f : .22f)) {  // the police charge
         if (rnd() < (shy ? .35f : .7f)) {
           r->street += add * .6f;
           nudge(n, R.id, .05f);
@@ -860,6 +865,7 @@ string deed(int d, int a) {
     }
     case D_STRIKE: {
       float w = (p->sort == S_UNION ? 1.f : .5f) * (.4f + R.woo[WORKERS] + (1 - c.happy[WORKERS]) * .6f);
+      if (boxed(BX_LUCK)) w = std::max(w, .9f);
       r->street += 16 * w * (.5f + anger(n));
       c.stab -= 4 * w;
       c.money = std::max(0., c.money - c.income * 5 * w);
@@ -898,6 +904,10 @@ string deed(int d, int a) {
     }
     case D_BACK: {
       float o = opinion(a, n), rich = std::min(1.f, ecoDay(a) / 3);
+      if (boxed(BX_LUCK)) {
+        R.backer = a;
+        break;
+      }
       if (o > 15) return G.nat[a].name + " likes the government too much";
       if (rnd() > clampv(.25f - o * .012f, .1f, .95f) * (.4f + rich)) return G.nat[a].name + " didn't answer";
       R.backer = a;
@@ -916,7 +926,7 @@ string deed(int d, int a) {
         for (int x = 0; x < CLSN; x++) like += LEAN[q.lean].like[x] * (POL[pl].like[x][op] - POL[pl].like[x][c.pol[pl]]);
         if (&q == p || like > .04f || (q.gov && p->gov && like > -.12f)) s += q.seats;
       }
-      if (s <= .5f) {
+      if (s <= .5f && !boxed(BX_LUCK)) {
         char b[80];
         snprintf(b, 80, "Only %.0f%% of parliament voted for it", s * 100);
         return b;
@@ -967,9 +977,11 @@ vector<CoupGoal> coupGoals() {
 int coupMen() {
   auto* p = myParty();
   if (!p) return 0;
-  return int(p->reach[H_ARMY] * 26 + p->reach[H_POLICE] * 9 + p->arms * .3f);
+  int m = int(p->reach[H_ARMY] * 26 + p->reach[H_POLICE] * 9 + p->arms * .3f);
+  return G.freeAll ? std::max(m, 40) : m;
 }
 float coupOdds(float m, float g) {
+  if (m > 0 && boxed(BX_LUCK)) return 1;
   return m <= 0 ? 0 : clampv(std::pow(m, 1.5f) / (std::pow(m, 1.5f) + std::pow(g, 1.5f)) * 1.15f, .02f, .96f);
 }
 string planCoup(bool on) {
@@ -989,7 +1001,8 @@ string runCoup(const int* m) {
   auto* p = myParty();
   auto* r = myRealm();
   if (!p || G.role.plan < 0) return "Nothing is planned";
-  if (G.day() - G.role.plan < 10) return "Give them " + std::to_string(10 - G.day() + G.role.plan) + " more days to get ready";
+  if (G.day() - G.role.plan < 10 && !G.instant)
+    return "Give them " + std::to_string(10 - G.day() + G.role.plan) + " more days to get ready";
   int all = 0, n = G.role.nat;
   for (int i = 0; i < 5; i++) all += std::max(0, m[i]);
   if (all > coupMen() || all < 1) return "You don't have that many people";
@@ -1039,8 +1052,7 @@ string runCoup(const int* m) {
   G.role.report.push_back("-By evening your people were being led out with their hands up.");
   r->p[G.role.id].reach[H_ARMY] = men * .3f;
   arrests(1.6f, "A coup in " + c.name + " has failed");
-  p->banned = true;
-  p->heat = 100;
+  if (!boxed(BX_SAFE)) p->banned = true, p->heat = 100;
   p->arms *= .5f;
   c.stab -= 8;
   c.happy[MILITARY] = std::min(1.f, c.happy[MILITARY] + .1f);
@@ -1167,7 +1179,7 @@ static void fallen(int n) {  // too many people in the street
     return;
   }
   float l = armyLoyal(n);
-  if (rnd() < l * .85f) {  // the army is sent in
+  if (rnd() < l * .85f && !(mine && boxed(BX_LUCK))) {  // the army is sent in
     r.street *= .35f;
     c.stab -= 6;
     say("The army has cleared the squares of " + W.town[c.cap].name, mine ? 2 : 5, W.node[c.cap], {n});
@@ -1233,9 +1245,16 @@ void realms() {
     float an = anger(n);
     if (!(R.kind == 1 && R.nat == n)) r.street += std::max(0.f, an - .55f) * .55f * (.6f + rnd() * .8f);
     r.street *= .985f;
-    if (r.street > 100) fallen(n);
+    if (r.street > 100) {
+      if (boxed(BX_CALM))
+        r.street = 99;
+      else
+        fallen(n);
+    }
     // votes
-    if (r.next >= 0 && d >= r.next && !G.freeze) {
+    if (boxed(BX_NOVOTE)) {
+      if (r.next >= 0 && r.next <= d) r.next = d + 1;
+    } else if (r.next >= 0 && d >= r.next && !G.freeze) {
       if (inWar(n) && r.fair < 7 && power(n) < 2000 && rnd() < .7f)
         r.next = d + 120;  // put off because of the war
       else
@@ -1257,7 +1276,8 @@ void realms() {
   R.cap = std::min(120.f, R.cap + .75f + p->votes * 1.4f + p->seats * .9f + (p->gov ? .5f : 0) + p->reach[H_MEDIA] * .5f);
   p->cash += partyPay(n, *p);
   p->men += (p->votes * std::sqrt(std::max(.05f, c.pop)) * 30 - p->men) * .004f;
-  p->heat = std::max(0.f, p->heat * .988f - .05f);
+  p->heat = clampv(p->heat * .988f - .05f, 0.f, 100.f);
+  if (boxed(BX_SAFE)) p->heat = 0;
   for (float& w : R.woo) w *= .9965f;
   if (G.player >= 0) return;
   if (R.backer >= 0) {
@@ -1265,7 +1285,7 @@ void realms() {
       R.backer = -1;
     else {
       p->cash += partyScale(R.backer) * .9f;
-      if (rnd() < .0035f * (.5f + police(n))) {
+      if (!boxed(BX_SAFE) && rnd() < .0035f * (.5f + police(n))) {
         say("Papers show that " + p->name + " has been taking money from " + G.nat[R.backer].name, 2, W.node[c.cap],
             {n, R.backer});
         nudge(n, R.id, -.25f);
@@ -1275,7 +1295,7 @@ void realms() {
       }
     }
   }
-  if (R.plan >= 0 && rnd() < .008f * (.4f + police(n)) * (1 - p->reach[H_POLICE] * .7f)) {
+  if (R.plan >= 0 && !boxed(BX_SAFE) && rnd() < .008f * (.4f + police(n)) * (1 - p->reach[H_POLICE] * .7f)) {
     R.plan = -1;
     p->reach[H_ARMY] *= .5f;
     arrests(1.2f, "A plot against the government of " + c.name + " has been uncovered");
@@ -1294,4 +1314,63 @@ void realms() {
   }
   if (p->banned && p->heat < 12 && r.fair >= 5 && rnd() < .02f)
     p->banned = false, say(p->name + " is legal again", 1, W.node[c.cap], {n});
+}
+
+/* ---------- sandbox ---------- */
+static bool ok_(int n, int id) { return n >= 0 && n < (int)G.realm.size() && id >= 0 && id < (int)G.realm[n].p.size(); }
+void setShare(int n, int id, float v, bool seats) {
+  if (!ok_(n, id)) return;
+  auto& P = G.realm[n].p;
+  if (P.size() < 2) return;
+  v = clampv(v, 0.f, .98f);
+  auto spread = [&](float Party::* m, float to) {
+    float rest = 0;
+    for (size_t i = 0; i < P.size(); i++)
+      if ((int)i != id) rest += P[i].*m;
+    for (size_t i = 0; i < P.size(); i++)
+      if ((int)i != id) P[i].*m = rest > 1e-5f ? P[i].*m * (1 - to) / rest : (1 - to) / (P.size() - 1);
+    P[id].*m = to;
+  };
+  if (seats)
+    spread(&Party::seats, v);
+  else
+    spread(&Party::votes, std::max(.002f, v)), spread(&Party::base, std::max(.002f, v));
+}
+string dropParty(int n, int id) {
+  if (!ok_(n, id)) return "Not possible";
+  auto& r = G.realm[n];
+  auto& R = G.role;
+  bool here = R.kind == 1 && R.nat == n;
+  if (r.p.size() <= 2) return "There have to be at least two";
+  if (here && R.id == id) return "That's you";
+  if (r.lead == id) return "It runs the country. Put somebody else in power first";
+  for (auto& a : G.asks)
+    if (a.kind >= 20 && a.kind <= 24 && a.from == n) return "Answer the question in front of you first";
+  setShare(n, id, 0, true), setShare(n, id, 0, false);
+  r.p.erase(r.p.begin() + id);
+  if (r.lead > id) r.lead--;
+  if (here && R.id > id) R.id--;
+  if (pats.size() > (size_t)n) pats[n].day = -99, pats[n].cal.clear();
+  return "";
+}
+string mergeParty(int n, int from, int into) {
+  if (!ok_(n, from) || !ok_(n, into) || from == into) return "Pick two parties";
+  auto& r = G.realm[n];
+  Party a = r.p[from];
+  float v = a.votes + r.p[into].votes, s = a.seats + r.p[into].seats;
+  string into_ = r.p[into].name, e = dropParty(n, from);
+  if (!e.empty()) return e;
+  if (into > from) into--;
+  setShare(n, into, v, false), setShare(n, into, s, true);
+  auto& o = r.p[into];
+  o.men += a.men, o.cash += a.cash, o.arms += a.arms;
+  for (int i = 0; i < HOLDN; i++) o.reach[i] = std::max(o.reach[i], a.reach[i]);
+  say(a.name + " has joined " + into_, 5, W.node[G.nat[n].cap], {n});
+  return "";
+}
+void voteNow(int n) {
+  if (n >= 0 && n < (int)G.realm.size()) holdVote(n, false);
+}
+void crowdWins(int n, int id) {
+  if (ok_(n, id)) newGov(n, id, {}, 3);
 }

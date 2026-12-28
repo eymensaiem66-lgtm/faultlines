@@ -2548,6 +2548,7 @@ bool saveGame(const string& f) {
   a.io(v);
   a.io(G);
   a.io(rec);
+  a.io(G.box), a.io(G.boom);
   bool ok = a.ok;
   fclose(h);
   if (!ok) return false;
@@ -2573,7 +2574,11 @@ bool loadGame(const string& f, string& err) {
     a.io(c);
     a.io(v);
   }
-  if (v == SAVEV) a.io(g), a.io(tape);
+  if (v == SAVEV) {
+    a.io(g), a.io(tape);
+    if (a.ok && a.left) a.io(g.box), a.io(g.boom);  // saves from before these rules end here
+    if (!(g.boom >= .1f && g.boom <= 10)) g.boom = 1;
+  }
   fclose(h);
   if (v != SAVEV || !a.ok || !sane(g)) {
     err = "That file is from another version or is damaged";
@@ -2617,6 +2622,7 @@ bool shareWorld(const string& f, const WorldCard& card) {
   G.player = -1;
   a.io(G);
   a.io(none);
+  a.io(G.box), a.io(G.boom);
   G.player = me;
   fclose(h);
   return a.ok;

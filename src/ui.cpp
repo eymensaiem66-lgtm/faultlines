@@ -14,7 +14,7 @@ bool paused = true, menu = true, quit = false, replaying = false;
 int speed = 2;
 float S = 1;
 ImFont *fBody, *fHead, *fBold;
-static int ecoTab = -1, underTab = -1, roleTab = -1;
+static int ecoTab = -1, underTab = -1, roleTab = -1, boxTab = -1;
 static ImFont *fMast, *fNews, *fPrint;
 static void loadPrefs();
 static void savePrefs();
@@ -27,10 +27,28 @@ std::set<int> sel;
 bool showAll = false, showOrders = true, showUnits = true, boxing = false;
 static string saveDir, assetDir;
 static bool hidden = false, helpOpen = false;
-enum Tool { T_NONE, T_BUILD, T_HOME, T_PAINT, T_GIVE, T_SPAWN, T_KILL, T_AIR, T_TRAIN, T_BASE, T_STRIKE, T_LAND, T_FLEET };
+enum Tool {
+  T_NONE,
+  T_BUILD,
+  T_HOME,
+  T_PAINT,
+  T_GIVE,
+  T_SPAWN,
+  T_KILL,
+  T_AIR,
+  T_TRAIN,
+  T_BASE,
+  T_STRIKE,
+  T_LAND,
+  T_FLEET,
+  T_SITE,
+  T_UNSITE,
+  T_OFFICE
+};
 static Tool tool = T_NONE;
 static int toolArg = 0, selTown = -1, dip = -1, brushNat = 0;
-static float brushR = 1.2f;
+static float brushR = 1.2f, siteStep = 5;
+static int boxN = -1, boxP = 0, boxC = 0;  // what the sandbox is looking at
 static string msg;
 static float msgT = 0;
 static bool paperPause = false, steps = true;
@@ -53,7 +71,10 @@ static bool& on(const char* n) { return W_[n]; }
 void open(const string& full) {
   string n = full.substr(0, full.find(':'));
   if (full.size() > n.size())
-    (n == "Underworld" ? underTab : n == "Party" || n == "Company" ? roleTab : ecoTab) = atoi(full.c_str() + n.size() + 1);
+    (n == "Underworld"                ? underTab
+     : n == "Sandbox"                 ? boxTab
+     : n == "Party" || n == "Company" ? roleTab
+                                      : ecoTab) = atoi(full.c_str() + n.size() + 1);
   W_[n] = true;
 }
 static void tell(const string& s, bool bad = true) {
@@ -2429,11 +2450,32 @@ static void facWin() {
   }
   End();
 }
+static void boxPolitics();
+static void boxCompanies();
+static void sandWorld();
 static void sandWin() {
-  if (!begin("Sandbox", 440, 610)) {
-    if (!on("Sandbox") && (tool == T_PAINT || tool == T_GIVE || tool == T_SPAWN || tool == T_KILL)) tool = T_NONE;
+  if (!begin("Sandbox", 520, 680)) {
+    if (!on("Sandbox") && (tool == T_PAINT || tool == T_GIVE || tool == T_SPAWN || tool == T_KILL || tool >= T_SITE))
+      tool = T_NONE;
     return;
   }
+  if (BeginTabBar("t")) {
+    int want = boxTab;
+    auto tab = [&](const char* l, int i, void (*f)()) {
+      if (!BeginTabItem(l, nullptr, want == i ? ImGuiTabItemFlags_SetSelected : 0)) return;
+      if (want == i || want < 0) boxTab = -1;
+      if (BeginChild("c")) f();
+      EndChild();
+      EndTabItem();
+    };
+    tab("World", 0, sandWorld);
+    tab("Politics", 1, boxPolitics);
+    tab("Companies", 2, boxCompanies);
+    EndTabBar();
+  }
+  End();
+}
+static void sandWorld() {
   auto tb = [&](const char* l, Tool t, const char* h) {
     bool a = tool == t;
     if (a) PushStyleColor(ImGuiCol_Button, {.23f, .36f, .46f, 1});
@@ -2550,7 +2592,6 @@ static void sandWin() {
         if (s.hold == G.player) s.unrest = 0;
     }
   }
-  End();
 }
 static void landAt(int t);
 static void townWin() {
@@ -2765,6 +2806,7 @@ static void askWin() {
 #include "worldui.inl"
 #include "underui.inl"
 #include "roleui.inl"
+#include "boxui.inl"
 /* ---------- the press ---------- */
 static std::map<int, unsigned> photo;
 static int paperOpen = -1, saveIn = 0;
@@ -3894,6 +3936,23 @@ static void click(ImVec2 m) {
           if (brushNat != G.player) u.mode = ATTACK;
         }
       }
+      return;
+    }
+    case T_SITE:
+    case T_UNSITE: {
+      int t = near();
+      if (t >= 0) boxSite(boxC, t, tool == T_SITE ? siteStep : -siteStep), selTown = t;
+      return;
+    }
+    case T_OFFICE: {
+      int t = near();
+      if (t < 0 || G.role.kind != 1) return;
+      if (hold(t) != G.role.nat)
+        tell("That town is in another country");
+      else if (G.role.branch[t] >= 5)
+        tell("Five is the most a town can have");
+      else
+        G.role.branch[t]++, layerDirty = true;
       return;
     }
     case T_KILL:

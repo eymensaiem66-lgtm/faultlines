@@ -525,6 +525,7 @@ static void partyWin() {
       tip("Turns the country into a dictatorship. People will be in the street, and democracies will turn away.");
       EndTabItem();
     }
+    if (TabItemButton("Sandbox", ImGuiTabItemFlags_Trailing)) boxN = G.role.nat, boxP = G.role.id, open("Sandbox:1");
     if (TabItemButton(layer == L_PARTY ? "Hide on map" : "Show on map", ImGuiTabItemFlags_Trailing)) setLayer(layer == L_PARTY ? -1 : L_PARTY);
     EndTabBar();
   }
@@ -534,13 +535,13 @@ static void partyWin() {
 static float newCol[3] = {.85f, .55f, .25f};
 static char newName[42] = "New Movement";
 static int newLean = LN_CEN, newSort = 0;
-static bool foundForm(int n) {
+static bool foundForm(int n, bool wide = true) {
   bool go = false;
   SetNextItemWidth(230 * S);
   InputText("##nm", newName, 41);
   SameLine();
   ColorEdit3("##nc", newCol, ImGuiColorEditFlags_NoInputs);
-  SameLine();
+  if (wide) SameLine();
   SetNextItemWidth(170 * S);
   if (BeginCombo("##ns", SORT[newSort].name)) {
     for (int i = 0; i < SORTN; i++) {
@@ -558,7 +559,7 @@ static bool foundForm(int n) {
     EndCombo();
   }
   go = Button(("Start it in " + G.nat[n].name).c_str(), {260 * S, 30 * S});
-  SameLine();
+  if (wide) SameLine();
   TextDisabled("%s", SORT[newSort].what);
   return go && newName[0];
 }
@@ -872,6 +873,7 @@ static void corpWin() {
     if ((c.field == F_ARMS || c.field == F_SOLDIERS) && tab("Contracts", 3)) corpOrders(c), EndTabItem();
     if (tab("Governments", 4)) corpGovs(c), EndTabItem();
     if (inCorp() && tab("Rivals", 5)) corpRivals(c), EndTabItem();
+    if (TabItemButton("Sandbox", ImGuiTabItemFlags_Trailing)) boxC = G.role.id, open("Sandbox:2");
     EndTabBar();
   }
   End();
@@ -944,8 +946,9 @@ static void roleMarks() {  // offices and sites on the map
   };
   if (inParty())
     for (auto& [t, n] : G.role.branch) mark(t, myParty()->col, n, false);
-  if (inCorp())
-    for (auto& p : myCorp()->site) mark(p.town, myCorp()->col, (int)std::lround(p.size), true);
+  auto* c = G.corps.size() && (tool == T_SITE || tool == T_UNSITE) ? &G.corps[clampv(boxC, 0, (int)G.corps.size() - 1)] : inCorp() ? myCorp() : nullptr;
+  if (c)
+    for (auto& p : c->site) mark(p.town, c->col, (int)std::lround(p.size), true);
 }
 /* ---------- start menu ---------- */
 static void todayFirst(float ag) {
