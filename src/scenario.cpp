@@ -575,7 +575,7 @@ void scenarioWars(const Scenario& s) {
       else if (d.what == "land")  // land WHO brigades lon lat
         d.a = num(3), d.n = atoi(w[4].c_str()), d.p = lonlat((float)atof(w[5].c_str()), (float)atof(w[6].c_str()));
       else if (d.what == "say")
-        d.text = w[3];
+        d.text = w[3], d.a = num(4);  // say "What" CODE puts it at that country's capital
       else {
         oops("unknown event " + d.what);
         continue;
@@ -618,7 +618,12 @@ static void landAt(const Dated& d) {
 void runDated(int i) {
   Dated d = G.dated[i];
   if (!doable(d)) return;
-  if (d.what == "say") return say(d.text, 3, {G.player >= 0 ? W.node[G.nat[G.player].cap] : V2{1950, 0}}, {G.player});
+  if (d.what == "say")
+    return say(d.text, 3,
+               d.a >= 0        ? W.node[G.nat[d.a].cap]
+               : G.player >= 0 ? W.node[G.nat[G.player].cap]
+                               : V2{1950, 0},
+               {G.player});
   if (d.what == "land") return landAt(d);
   if (d.what == "truce") {  // everyone keeps what they hold
     for (auto& w : G.wars) {

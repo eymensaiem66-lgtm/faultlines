@@ -1,5 +1,5 @@
 // The headline card and the ticker that go with the news look. Part of ui.cpp.
-static bool newsTour = true;
+bool newsTour = true;
 static int newsPick = -1;  // tick of the story on show
 static vector<string> named(const string& t) {  // countries mentioned in a headline, longest names first
   vector<string> o;
@@ -59,6 +59,13 @@ static void newsFrame(float dt) {
   static float hold = 0;
   if (!newsMap) {
     newsAt.x = -1e9f, newsPick = -1;
+    return;
+  }
+  if (bare) {  // filming: the script decides who is in the picture
+    newsAt.x = -1e9f, newsFocus = -1;
+    newsCast.clear();
+    for (auto& [n, t] : cast) newsCast[n] = (castTime - t) / .35f;
+    if (cast.size() || castTime > 0) layerDirty = true;
     return;
   }
   auto& io = GetIO();

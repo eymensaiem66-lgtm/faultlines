@@ -28,6 +28,7 @@ static string home(const char* a0) {
   size_t i = p.find_last_of("/\\");
   return i == string::npos ? "." : p.substr(0, i);
 }
+#include "reel.inl"
 int main(int argc, char** argv) {
   std::map<string, string> o;
   for (int i = 1; i < argc; i++)
@@ -100,7 +101,8 @@ int main(int argc, char** argv) {
   glfwSetScrollCallback(win, [](GLFWwindow*, double, double y) { ui::wheel((float)y); });
   ImGui_ImplGlfw_InitForOpenGL(win, true);
   ImGui_ImplOpenGL3_Init("#version 330");
-  G.seed = shot ? 7u : (uint32_t)(glfwGetTime() * 1e6) + (uint32_t)time(nullptr);
+  G.seed = shot ? (o.count("seed") ? (uint32_t)atoi(o["seed"].c_str()) : 7u)
+                : (uint32_t)(glfwGetTime() * 1e6) + (uint32_t)time(nullptr);
   newGame(-1, 1);
   view::refreshColours();
   ui::cam.x = 2020;
@@ -116,8 +118,9 @@ int main(int argc, char** argv) {
     if (o.count("scenario")) {
       for (auto& s : scenarios)
         if (s.file == o["scenario"] + ".txt") {
+          if (o.count("seed")) G.seed = (uint32_t)atoi(o["seed"].c_str());
           newGame(-1, 1, &s);
-          if (o.count("as")) playAs(typeIdx(o["as"]));
+          if (o.count("as") && !o.count("auto")) playAs(typeIdx(o["as"]));
           if (o.count("others")) G.aiWars = 1;
           V2 c = lonlat((float)s.lon, (float)s.lat);
           ui::started();
@@ -145,10 +148,24 @@ int main(int argc, char** argv) {
       for (auto& u : G.units)
         if (u.nat == G.player) u.mode = ATTACK;
     int d = o.count("days") ? atoi(o["days"].c_str()) : 0;
+    int me_ = G.player;
+    if (o.count("auto")) G.player = -1;  // let the computer command everyone
     for (int i = 0; i < d * TICKS; i++) {
       step();
       while (G.asks.size() > (o.count("ask") ? 1 : 0)) answer(G.asks[0].id, 0);
+      if (o.count("auto")) {
+        if (o.count("track") && i % TICKS == 0) {  // who holds a town each day, and how much land its attacker has
+          string l = o["track"] + ",";
+          printf("day %d: %.0f cells", i / TICKS, (double)G.nat[typeIdx(o["as"])].cells);
+          for (size_t p = 0, q; (q = l.find(',', p)) != string::npos; p = q + 1)
+            for (int t = 0; t < W.NT; t++)
+              if (W.town[t].name == l.substr(p, q - p)) printf(" %s=%s", W.town[t].name.c_str(), G.nat[hold(t)].name.c_str());
+          puts("");
+        }
+      }
     }
+    G.player = me_;
+    if (o.count("auto") && o.count("as")) playAs(typeIdx(o["as"]));
     if (o.count("at")) {
       for (int t = 0; t < W.NT; t++)
         if (W.town[t].name == o["at"]) {
@@ -195,8 +212,12 @@ int main(int argc, char** argv) {
         i = j + 1;
       }
     }
+    if (o.count("clean")) ui::clean();
     if (o.count("news")) ui::newsStyle(true);
     if (o.count("mode")) ui::style.mode = atoi(o["mode"].c_str());
+    if (o.count("log"))
+      for (auto& e : G.log)
+        if (e.kind == 3 || e.kind == 4 || o["log"] == "2") printf("%d %s\n", e.tick / TICKS, e.t.c_str());
     if (o.count("replay")) {  // format:length:look, and make the film straight away
       int f = 0, l = 0, k = 0;
       sscanf(o["replay"].c_str(), "%d:%d:%d", &f, &l, &k);
@@ -237,6 +258,18 @@ int main(int argc, char** argv) {
       i = j + 1;
     }
   }
+  Reel reel;
+  bool cine = o.count("reel") && o.count("cine") && reel.load(o["reel"]);
+#ifndef _WIN32
+  if (cine) {
+    reel.out = popen(("ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s " + std::to_string(w) + "x" + std::to_string(h) +
+                      " -r 30 -i - -vf vflip -c:v libx264 -crf 13 -preset veryfast -pix_fmt yuv420p '" + o["cine"] + "'")
+                         .c_str(),
+                     "w");
+    ui::clean();
+  }
+#endif
+  cine = cine && reel.out;
   double last = glfwGetTime(), acc = 0;
   float live = o.count("live") ? (float)atof(o["live"].c_str()) : 0;  // keep the clock running for this long before the picture
   int every = o.count("every") ? atoi(o["every"].c_str()) : 0, film = 0;
@@ -250,13 +283,16 @@ int main(int argc, char** argv) {
     float dt = (float)std::min(.1, now - last);
     last = now;
     if (shot) dt = .05f;
+    bool ready = !view::loading() && reel.frame + fr > 3;
+    if (cine) dt = ready ? 1 / 30.f : 1e-4f;
     int W_, H_;
     glfwGetFramebufferSize(win, &W_, &H_);
     if (W_ < 8 || H_ < 8) {
       glfwWaitEventsTimeout(.1);
       continue;
     }
-    if (!ui::paused && !ui::menu && !G.over) {
+    if (cine) ui::paused = reel.speed <= 0 || !ready, ui::speed = 4;
+    if (!cine && !ui::paused && !ui::menu && !G.over) {
       acc = std::min(acc + dt * sp[ui::speed], 40.);
       double b = glfwGetTime();
       while (acc >= 1) {
@@ -271,16 +307,27 @@ int main(int argc, char** argv) {
     }
     int fw = 0, fh = 0;
     bool shoot = ui::filming(fw, fh);
+    if (cine) shoot = true, fw = w, fh = h;
     if (shoot) dt = 1 / 30.f;
     view::resize(shoot ? fw : W_, shoot ? fh : H_);
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
+    if (cine) ImGui::GetIO().DeltaTime = dt;
     if (shoot) {
       ImGui::GetIO().DisplaySize = {(float)fw, (float)fh};
       ImGui::GetIO().DisplayFramebufferScale = {1, 1};
     }
     ImGui::NewFrame();
-    if (ui::replaying)
+    if (cine) {
+      float t = reel.frame / 30.f;
+      ui::castTime = t;
+      reel.cues(t);
+      if (ready && reel.speed > 0)
+        for (reel.acc += reel.speed / 30; reel.acc >= 1; reel.acc--) step();
+      if (ui::replaying)
+        ui::replaySeek(reel.d0 + (reel.d1 - reel.d0) * clampv((t - reel.t0) / std::max(.01f, reel.t1 - reel.t0), 0.f, 1.f));
+      reel.aim(t);
+    } else if (ui::replaying)
       ui::replayFrame(dt, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
     else
       ui::input(dt);
@@ -293,6 +340,13 @@ int main(int argc, char** argv) {
     if (shoot) {
       static vector<uint8_t> px;
       view::takeCanvas(px);
+      if (cine) {
+        if (!view::loading() && ready) fwrite(px.data(), 1, px.size(), reel.out), reel.frame++;
+        fr++;
+        if (reel.frame >= int(reel.dur * 30)) break;
+        view::canvas(0, 0);
+        continue;
+      }
       view::showCanvas(W_, H_);
       ui::filmed(px.data());
     } else
@@ -326,6 +380,9 @@ int main(int argc, char** argv) {
     }
     glfwSwapBuffers(win);
   }
+#ifndef _WIN32
+  if (reel.out) pclose(reel.out);
+#endif
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplGlfw_Shutdown();
   ImGui::DestroyContext();

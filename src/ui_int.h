@@ -28,6 +28,8 @@ extern float S;
 extern ImFont *fBody, *fHead, *fBold, *fNewsB, *fNewsS;  // the last two are for the news look
 extern string newsLine;                                  // and what it says
 V2 nationMid(int n);                                     // where its name goes
+extern bool bare;                                        // no words over the map
+extern std::map<int, float> cast;                        // who is in the picture and since when, when filming to a script
 extern bool newsMap;                                     // the news layer is on
 extern V2 newsAt;                                        // where the story is
 void roundFlag(ImDrawList* d, ImVec2 c, float r, const Nation& N);

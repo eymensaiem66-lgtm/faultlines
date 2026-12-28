@@ -195,6 +195,10 @@ void closeReplay() {
   recPause(false);
   if (G.player >= 0) supplyNet(G.player);
 }
+void replaySeek(float day) {
+  play = clampv(day, 0.f, rec.days.size() - 1.f);
+  seek((int)play, true);
+}
 static void aim(float w, float h, float t) {  // t in days
   int n = (int)path.size();
   float k = clampv(t, 0.f, n - 1.f);
@@ -222,13 +226,17 @@ static void overlay_(ImVec2 o, ImVec2 z, float t) {
   int n = (int)rec.days.size(), i = clampv((int)t, 0, n - 1);
   bool tall = z.y > z.x * 1.2f;
   // darken the edges so words stay readable
-  d->AddRectFilledMultiColor(o, {o.x + z.x, o.y + 330 * u}, IM_COL32(4, 6, 9, 205), IM_COL32(4, 6, 9, 205), IM_COL32(4, 6, 9, 0),
-                             IM_COL32(4, 6, 9, 0));
   float low = (tall ? 700 : 340) * u;
   float full = o.y + z.y - (tall ? 430 : 120) * u;
-  d->AddRectFilledMultiColor({o.x, o.y + z.y - low}, {o.x + z.x, full}, IM_COL32(4, 6, 9, 0), IM_COL32(4, 6, 9, 0),
-                             IM_COL32(4, 6, 9, 238), IM_COL32(4, 6, 9, 238));
-  d->AddRectFilled({o.x, full}, {o.x + z.x, o.y + z.y}, IM_COL32(4, 6, 9, 238));
+  if (bare)
+    full = o.y + z.y + 99;
+  else {
+    d->AddRectFilledMultiColor(o, {o.x + z.x, o.y + 330 * u}, IM_COL32(4, 6, 9, 205), IM_COL32(4, 6, 9, 205),
+                               IM_COL32(4, 6, 9, 0), IM_COL32(4, 6, 9, 0));
+    d->AddRectFilledMultiColor({o.x, o.y + z.y - low}, {o.x + z.x, full}, IM_COL32(4, 6, 9, 0), IM_COL32(4, 6, 9, 0),
+                               IM_COL32(4, 6, 9, 238), IM_COL32(4, 6, 9, 238));
+    d->AddRectFilled({o.x, full}, {o.x + z.x, o.y + z.y}, IM_COL32(4, 6, 9, 238));
+  }
   // armies
   static vector<ReplayDot> A, Bq;
   int ia = i;
@@ -260,6 +268,7 @@ static void overlay_(ImVec2 o, ImVec2 z, float t) {
     d->AddRect(a, b, IM_COL32(12, 14, 18, 240));
   }
   d->PopClipRect();
+  if (bare) return;
   bool nw = style.news;
   ImFont *big = nw ? fNewsB : fBold, *mid_ = nw ? fNewsB : fHead;
   ImU32 gold = nw ? IM_COL32(255, 235, 40, 255) : IM_COL32(255, 206, 96, 255);
@@ -453,7 +462,7 @@ void replayFrame(float dt, float w, float h) {
 void replayDraw(const string& dir) {
   auto z = GetIO().DisplaySize;
   int n = (int)rec.days.size();
-  if (film.on) {
+  if (film.on || bare) {
     overlay_({0, 0}, z, play);
     return;
   }

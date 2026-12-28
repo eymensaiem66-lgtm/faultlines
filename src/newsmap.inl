@@ -2,6 +2,31 @@
 // mapui.cpp.
 V2 newsAt = {-1e9f, 0};
 string newsLine;
+std::map<int, float> cast;
+float castTime = 0;
+struct CastBeam {
+  int a, b;
+  float t0, t1;
+  bool blue;
+};
+struct CastShip {
+  V2 a, b;
+  float t0, t1;
+};
+static vector<CastBeam> castBeams;
+static vector<CastShip> castShips;
+void castOn(int n, float t) {
+  if (n >= 0) cast[n] = t;
+}
+void castOff(int n) { cast.erase(n); }
+void castBeam(int a, int b, float t0, float t1, bool blue) { castBeams.push_back({a, b, t0, t1, blue}); }
+void castShip(V2 a, V2 b, float t0, float t1) { castShips.push_back({a, b, t0, t1}); }
+static float popIn(int n) {  // a little overshoot as an emblem lands
+  auto it = cast.find(n);
+  if (it == cast.end()) return 1;
+  float u = clampv((castTime - it->second) / .42f, 0.f, 1.f) - 1;
+  return std::max(.02f, 1 + 2.5f * u * u * u + 1.5f * u * u);
+}
 static const ImU32 YEL = IM_COL32(255, 235, 40, 255), INK = IM_COL32(14, 14, 14, 255);
 static ImU32 fade(ImU32 c, float a) { return (c & 0xffffff) | ImU32((c >> 24) * a) << 24; }
 void roundFlag(ImDrawList* d, ImVec2 c, float r, const Nation& N) {
@@ -70,9 +95,9 @@ static void curved(ImVec2 c, float r, float sz, ImU32 col, const string& s) {  /
     at += a + sp;
   }
 }
-static void beam(ImVec2 a, ImVec2 b, float t) {  // a red line from one state to another it is fighting
+static void beam(ImVec2 a, ImVec2 b, float t, float from = 0, float to = 1, bool blue = false, float al = 1) {  // one state fighting another
   float dx = b.x - a.x, dy = b.y - a.y, L = std::hypot(dx, dy);
-  if (L < 20 * S || L > 9000) return;
+  if (L < 20 * S || L > 9000 || to - from < .004f) return;
   ImVec2 v[41];
   float bow = .10f;
   ImVec2 m = {(a.x + b.x) / 2, (a.y + b.y) / 2 - std::fabs(dx) * bow};
@@ -80,16 +105,18 @@ static void beam(ImVec2 a, ImVec2 b, float t) {  // a red line from one state to
     float w = 1 - u;
     return ImVec2(w * w * a.x + 2 * u * w * m.x + u * u * b.x, w * w * a.y + 2 * u * w * m.y + u * u * b.y);
   };
-  for (int i = 0; i <= 40; i++) v[i] = at(i / 40.f);
-  dl->AddPolyline(v, 41, IM_COL32(255, 20, 40, 30), 0, 13 * S);
-  dl->AddPolyline(v, 41, IM_COL32(255, 20, 40, 60), 0, 7 * S);
-  dl->AddPolyline(v, 41, IM_COL32(225, 22, 42, 235), 0, 2.4f * S);
+  auto col = [&](int k) { return blue ? IM_COL32(40, 190, 235, int(k * al)) : IM_COL32(255, 20, 40, int(k * al)); };
+  for (int i = 0; i <= 40; i++) v[i] = at(from + (to - from) * i / 40.f);
+  dl->AddPolyline(v, 41, col(30), 0, 13 * S);
+  dl->AddPolyline(v, 41, col(60), 0, 7 * S);
+  dl->AddPolyline(v, 41, blue ? IM_COL32(110, 226, 255, int(240 * al)) : IM_COL32(225, 22, 42, int(235 * al)), 0, 2.4f * S);
   float u = std::fmod(t * .42f, 1.35f);
-  if (u < 1) {
+  if (to < 1 && from <= 0) u = to;  // still being drawn: the spark leads
+  if (u <= 1 && u >= from && u <= to && al > .5f) {
     ImVec2 q = at(u);
     dl->AddImage((ImTextureID)(intptr_t)glowTex, {q.x - 15 * S, q.y - 15 * S}, {q.x + 15 * S, q.y + 15 * S}, {0, 0}, {1, 1},
-                 IM_COL32(255, 120, 110, 235));
-    dl->AddCircleFilled(q, 2.6f * S, IM_COL32(255, 238, 232, 255), 14);
+                 blue ? IM_COL32(130, 225, 255, 235) : IM_COL32(255, 120, 110, 235));
+    dl->AddCircleFilled(q, 2.6f * S, IM_COL32(255, 245, 240, 255), 14);
   }
 }
 static void hotSpots() {
@@ -107,6 +134,23 @@ static void hotSpots() {
     dl->AddCircleFilled({s.x, s.y}, 3.4f * S, IM_COL32(255, 62, 48, 255), 16);
   }
 }
+static void shipBadge(V2 s) {
+  ImVec2 v[6], o[6];
+  float r = 11.5f * S;
+  for (int i = 0; i < 6; i++) {
+    float a = i * 1.0472f + .5236f;
+    v[i] = {s.x + std::cos(a) * r, s.y + std::sin(a) * r};
+    o[i] = {s.x + std::cos(a) * (r + 1.8f * S), s.y + std::sin(a) * (r + 1.8f * S)};
+  }
+  dl->AddConvexPolyFilled(o, 6, IM_COL32(6, 16, 30, 200));
+  dl->AddConvexPolyFilled(v, 6, IM_COL32(22, 84, 152, 255));
+  auto P = [&](float x, float y) { return ImVec2(s.x + x * S, s.y + y * S); };
+  ImVec2 hull[4] = {P(-7.5f, 1), P(8, .4f), P(5.4f, 4), P(-6, 4)}, top[4] = {P(-3.4f, 1), P(-2.4f, -2), P(2, -2), P(3.2f, 1)};
+  ImU32 w = IM_COL32(240, 246, 252, 255);
+  dl->AddConvexPolyFilled(hull, 4, w);
+  dl->AddConvexPolyFilled(top, 4, w);
+  dl->AddRectFilled(P(-.8f, -5), P(.6f, -2), w);
+}
 static void warships() {  // fleets as blue hexagons
   if (cam.z > 9) return;  // close up the real counters take over
   vector<V2> seen;
@@ -118,21 +162,7 @@ static void warships() {  // fleets as blue hexagons
     for (auto& q : seen) near |= len(q - s) < 27 * S;
     if (near) continue;
     seen.push_back(s);
-    ImVec2 v[6], o[6];
-    float r = 11.5f * S;
-    for (int i = 0; i < 6; i++) {
-      float a = i * 1.0472f + .5236f;
-      v[i] = {s.x + std::cos(a) * r, s.y + std::sin(a) * r};
-      o[i] = {s.x + std::cos(a) * (r + 1.8f * S), s.y + std::sin(a) * (r + 1.8f * S)};
-    }
-    dl->AddConvexPolyFilled(o, 6, IM_COL32(6, 16, 30, 200));
-    dl->AddConvexPolyFilled(v, 6, IM_COL32(22, 84, 152, 255));
-    auto P = [&](float x, float y) { return ImVec2(s.x + x * S, s.y + y * S); };
-    ImVec2 hull[4] = {P(-7.5f, 1), P(8, .4f), P(5.4f, 4), P(-6, 4)}, top[4] = {P(-3.4f, 1), P(-2.4f, -2), P(2, -2), P(3.2f, 1)};
-    ImU32 w = IM_COL32(240, 246, 252, 255);
-    dl->AddConvexPolyFilled(hull, 4, w);
-    dl->AddConvexPolyFilled(top, 4, w);
-    dl->AddRectFilled(P(-.8f, -5), P(.6f, -2), w);
+    shipBadge(s);
   }
 }
 V2 nationMid(int n) {
@@ -159,7 +189,7 @@ static void newsLabels() {
   };
   auto shown = [&](int n) { return newsMap && (newsState(n) || n == newsFocus); };
   if (newsMap) {
-    hotSpots();
+    if (cast.empty() && castBeams.empty()) hotSpots();
     auto arc = [&](int a, int b) {
       if (a < 0 || b < 0 || !G.nat[a].alive || !G.nat[b].alive) return;
       bool sa = G.nat[a].kind == STATE, sb = G.nat[b].kind == STATE;
@@ -170,6 +200,23 @@ static void newsLabels() {
       else
         dashes(p, q, .17f, IM_COL32(0, 0, 0, 120), 3.6f * S, now), dashes(p, q, .17f, IM_COL32(255, 72, 60, 215), 1.7f * S, now);
     };
+    for (auto& c : castBeams) {
+      if (castTime < c.t0) continue;
+      float in = clampv((castTime - c.t0) / .55f, 0.f, 1.f), out = (castTime - c.t1) / .45f;
+      in = 1 - (1 - in) * (1 - in) * (1 - in);
+      if (out <= 0)
+        beam(end(c.a), end(c.b), now + c.a * .37f, 0, in, c.blue);
+      else if (out < 1) {  // it snaps in the middle and falls away
+        float g = .5f * (1 - (1 - out) * (1 - out));
+        beam(end(c.a), end(c.b), now, 0, .5f - g, c.blue, 1 - out), beam(end(c.a), end(c.b), now, .5f + g, 1, c.blue, 1 - out);
+      }
+    }
+    for (auto& c : castShips)
+      if (castTime >= c.t0 && castTime <= c.t1) {
+        float u = (castTime - c.t0) / (c.t1 - c.t0);
+        shipBadge(view::project(c.a + (c.b - c.a) * u));
+      }
+    if (!cast.empty() || !castBeams.empty()) goto drawn;
     for (auto& w : G.wars)
       if (w.A.size() && w.B.size()) {
         for (int a : w.A) arc(a, w.B[0]);
@@ -177,6 +224,7 @@ static void newsLabels() {
       }
     for (auto& c : G.clashes) arc(c.a, c.b);
     warships();
+  drawn:
     vector<const NLabel*> o;  // the headline's country first, then the biggest
     for (auto& l : nl)
       if (shown(l.n) && vis(l.p, 30 / cam.z)) o.push_back(&l);
@@ -191,6 +239,7 @@ static void newsLabels() {
       if (px < 7 * S && N.kind != STATE && l.n != newsFocus) continue;
       float r = cell >= 0 ? clampv(px * .44f, 15 * S, 74 * S) : clampv(px * .17f, 8 * S, 16 * S);
       if (rank(l.n) < 2) r = std::max(r, (cell >= 0 ? 34 : 13) * S);
+      float pop = popIn(l.n);
       bool ring = false, ok = false;
       float full = r;
       V2 home = p;
@@ -215,6 +264,7 @@ static void newsLabels() {
       }
       ImVec2 c = {p.x, p.y};
       aside[l.n] = {p.x - home.x, p.y - home.y};
+      r *= pop;
       if (cell < 0)
         roundFlag(dl, c, r, N);
       else {
@@ -229,6 +279,7 @@ static void newsLabels() {
         }
         silver(ring ? ImVec2(c.x, c.y - r * .06f) : c, r, cell);
       }
+      if (pop < .8f) continue;
       if (ring) {
         float sz = clampv(r * .24f, 11 * S, 17 * S), R = r * 1.42f - sz * .62f;
         curved(c, R, sz, IM_COL32(250, 250, 250, 245), N.name);
@@ -264,7 +315,7 @@ static void newsLabels() {
   }
 }
 static void newsTarget() {  // corner brackets, coordinates and a place name
-  if (newsAt.x < -1e8f || !vis(newsAt)) return;
+  if (bare || newsAt.x < -1e8f || !vis(newsAt)) return;
   V2 s = view::project(newsAt);
   float t = (float)ImGui::GetTime(), r = (19 + 2.5f * std::sin(t * 2.6f)) * S, k = 8 * S, th = 2.2f * S;
   for (int i = 0; i < 4; i++) {

@@ -1,0 +1,61 @@
+title "America Walks Away"
+date 2028-03-01
+about "What if? Washington has turned its back on the world. The aid has stopped, the carriers are sailing home, and Israel has lost the friend it could always count on. From Morocco to Iraq, the Arab states smell a chance and are making up their minds. An invented war, for you to win or lose."
+play ISR EGY SAU SYR JOR IRQ USA
+view 35 31 13
+scale otherarmy=.8
+nation ISR - army=52 air=36 navy=4 q=2.6
+nation EGY - army=44 air=22 navy=8 q=.9
+nation SAU - army=26 air=22 navy=5 q=.9
+nation SYR - army=16 air=3 q=.72
+nation JOR - army=16 air=6 q=1.0
+nation IRQ - army=24 air=6 q=.8
+nation LBN - army=7 air=0 q=.75
+nation KWT - army=5 air=4
+nation ARE - army=10 air=10 q=1.0
+nation QAT - army=5 air=6
+nation BHR - army=3 air=2
+nation OMN - army=6 air=4
+nation YEM - army=8 air=1 q=.7
+nation LBY - army=8 air=2 q=.7
+nation TUN - army=7 air=2
+nation DZA - army=22 air=12 q=.85
+nation MAR - army=18 air=8 q=.88
+nation SDN - army=12 air=3 q=.65
+nation MRT - army=4 air=0
+bloc "Arab League" EGY SAU SYR JOR IRQ LBN KWT ARE QAT BHR OMN YEM LBY TUN DZA MAR SDN MRT
+mass EGY 32.6 30.4 .9 70
+mass SYR 36.1 33.1 .6 80
+mass JOR 35.8 32.0 .6 85
+mass IRQ 41.5 33.3 1.6 60
+mass SAU 36.6 28.6 1.6 60
+mass LBN 35.4 33.5 .3 80
+mass ISR 34.6 31.0 .5 34
+mass ISR 35.5 32.7 .35 34
+mass ISR 35.1 31.9 .4 32
+hate ISR EGY -60
+hate ISR SYR -80
+hate ISR USA -5
+on 2028-03-01 say "The United States has ended all aid to Israel and is bringing its forces home" USA
+on 2028-03-06 say "The Arab League is meeting in Cairo. Every seat is taken" EGY
+on 2028-03-10 war EGY ISR
+on 2028-03-10 join SYR with EGY against ISR
+on 2028-03-10 join JOR with EGY against ISR
+on 2028-03-11 join LBN with EGY against ISR
+on 2028-03-11 join IRQ with EGY against ISR
+on 2028-03-11 join SAU with EGY against ISR
+on 2028-03-12 join LBY with EGY against ISR
+on 2028-03-12 join DZA with EGY against ISR
+on 2028-03-12 join TUN with EGY against ISR
+on 2028-03-12 join MAR with EGY against ISR
+on 2028-03-12 join SDN with EGY against ISR
+on 2028-03-13 join KWT with EGY against ISR
+on 2028-03-13 join ARE with EGY against ISR
+on 2028-03-13 join QAT with EGY against ISR
+on 2028-03-13 join BHR with EGY against ISR
+on 2028-03-13 join OMN with EGY against ISR
+on 2028-03-13 join YEM with EGY against ISR
+on 2028-03-13 join MRT with EGY against ISR
+on 2028-03-18 land IRQ 7 36.0 32.4
+on 2028-03-20 land SAU 6 35.4 29.8
+on 2028-03-24 land DZA 5 32.4 30.4

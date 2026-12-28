@@ -252,6 +252,7 @@ static float wealth(int t) {
 }
 static float muscle(int n) { return clampv(std::log10(power(n) + 1) / 4.2f, 0.f, 1.f); }
 int newsFocus = -1;
+std::map<int, float> newsCast;
 int newsState(int n) {
   static vector<uint8_t> st;
   static int tick = -1;
@@ -279,6 +280,7 @@ int newsState(int n) {
     }
     for (auto& c : G.clashes) up(c.a, 2), up(c.b, 2);
   }
+  if (newsCast.size()) return newsCast.count(n) ? 1 : 0;
   return n >= 0 && n < (int)st.size() ? st[n] : 0;
 }
 static const Look* lookOf(int n) {
@@ -406,10 +408,12 @@ int layerColours(int L, int who, vector<C3>& col, vector<LayerKey>& key) {
     if (!c.alive) continue;
     switch (L) {
       case L_NEWS:
-        if (newsState(n) || n == newsFocus)
+        if (newsState(n) || (n == newsFocus && newsCast.empty()))
           col[n] = newsColour(n);  // black means no colour
         else
           col[n] = {0, 0, 0};
+        if (auto q = newsCast.find(n); q != newsCast.end())
+          col[n] = mixc({1, 1, 1}, col[n], clampv(q->second, 0.f, 1.f));  // a flash as it joins
         break;
       case L_KIND: {
         C3 k = c.kind == MILITANT   ? RED

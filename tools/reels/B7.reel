@@ -1,0 +1,44 @@
+dur 3.6
+key 0 -7.9 53.45 14
+key 1.55 -7.7 53.6 15.6
+key 1.56 14 42 2.75 cut
+key 3.6 15 41 2.45
+cast -1 IRL
+take .55 IRL GBR -8.4 53.9 -5.3 55.4
+uncast 1.55 IRL
+cast 1.5 ITA
+take 1.75 ITA FRA
+take 1.792 ITA ESP
+take 1.834 ITA PRT
+take 1.876 ITA AND
+take 1.918 ITA CHE
+take 1.960 ITA AUT
+take 2.002 ITA SVN
+take 2.044 ITA HRV
+take 2.086 ITA BIH
+take 2.128 ITA SRB
+take 2.170 ITA MNE
+take 2.212 ITA XKX
+take 2.254 ITA KOS
+take 2.296 ITA MKD
+take 2.338 ITA ALB
+take 2.380 ITA GRC
+take 2.422 ITA BGR
+take 2.464 ITA ROU
+take 2.506 ITA HUN
+take 2.548 ITA TUR
+take 2.590 ITA CYP
+take 2.632 ITA SYR
+take 2.674 ITA LBN
+take 2.716 ITA ISR
+take 2.758 ITA PSE
+take 2.800 ITA JOR
+take 2.842 ITA EGY
+take 2.884 ITA LBY
+take 2.926 ITA LNA
+take 2.968 ITA TUN
+take 3.010 ITA DZA
+take 3.052 ITA MAR
+take 3.094 ITA GBR
+take 3.136 ITA BEL
+take 3.178 ITA LUX

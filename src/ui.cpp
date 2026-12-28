@@ -1313,6 +1313,9 @@ static void stepLayer(int d) {
 }
 void showLayer(int l) { setLayer(l); }
 void newsStyle(bool on_) { newsLook = on_; }
+bool bare = false;
+extern bool newsTour;
+void clean() { bare = hidden = true, newsTour = false; }
 static int layerFor() {
   return likeWho >= 0 && likeWho < (int)G.nat.size() && G.nat[likeWho].alive ? likeWho : G.player >= 0 ? G.player : 0;
 }
@@ -4277,7 +4280,7 @@ void frame(float dt) {
   refreshLayer(dt);
   newsFrame(dt);
   drawMap(dt);
-  if (!menu) newsCard();
+  if (!menu && !bare) newsCard();
   auto* fd = GetBackgroundDrawList();
   if ((on("Factions") || menu) && specInit && spec.town >= 0) {
     V2 c = W.node[spec.town];
@@ -4339,7 +4342,7 @@ void frame(float dt) {
     layerPanel();
     lostWin();
   }
-  if (!menu) askWin(), strikeAsk(), paperWin();
+  if (!menu && !bare) askWin(), strikeAsk(), paperWin();
   drawAim();
   helpWin();
   if (msgT > 0) {

@@ -1,0 +1,24 @@
+dur 3.42
+key 0 -97 38.5 1.55
+key .56 -97 38.5 1.68
+key .57 -8 53.4 15 cut
+key 1.13 -8 53.4 16.4
+key 1.14 104 35 1.75 cut
+key 1.70 104 35 1.9
+key 1.71 -53 -11 2.0 cut
+key 2.27 -53 -11 2.18
+key 2.28 30 26.6 5.6 cut
+key 2.84 30 26.6 6.1
+key 2.85 137.5 37 5.0 cut
+key 3.42 137.5 37 5.6
+cast -1 USA
+cast 0.42 IRL
+cast 0.99 CHN
+cast 1.56 BRA
+cast 2.13 EGY
+cast 2.7 JPN
+uncast 0.57 USA
+uncast 1.14 IRL
+uncast 1.71 CHN
+uncast 2.28 BRA
+uncast 2.85 EGY

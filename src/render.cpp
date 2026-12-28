@@ -147,7 +147,7 @@ void main(){
   else if(uMode>1.5){z=mix(vec3(lu*.35+.03),na.rgb,.55);}
   else{vec3 dk=c*vec3(.40,.365,.34)+vec3(.012,.009,.007);z=k<.5?c*vec3(1.08,1.06,1.03):k<1.5?mix(c*vec3(.90,.38,.31),vec3(.38,.075,.06),.32):k<2.5?mix(c*vec3(.45,.60,.85),vec3(.05,.13,.27),.34):k<3.5?mix(c*vec3(.55,.52,.24),vec3(.24,.19,.03),.40):k<4.5?dk:k<5.5?mix(c,na.rgb*(.30+1.05*min(lu,.62)),.34):mix(c*vec3(.95,.62,.28),vec3(.42,.20,.03),.36);z=mix(c,z,uDim);}
   if(uNews>.5){vec3 y=vec3(0.);if(uMode>3.5){y=lut(A,2).rgb;if(uMode>4.5){vec4 t=texture(uY,vec2((w.x+j.x)/3600.,(w.y+j.y-uW.x)/uW.y));if(t.a>.02)y=t.rgb/t.a;}}
-    else if(uMode<.5)y=k<.5?vec3(1.,.84,.10):k<1.5?vec3(.93,.13,.13):k<3.5?vec3(.20,.70,.42):k<4.5?vec3(0.):k<5.5?na.rgb*.8:vec3(.93,.5,.13);
+    else if(uMode<.5)y=k<.5?vec3(.20,.42,.92):k<1.5?vec3(.93,.13,.13):k<3.5?vec3(.20,.70,.42):k<4.5?vec3(0.):k<5.5?na.rgb*.8:vec3(.93,.5,.13);
     else y=na.rgb;
     float g=clamp(dot(c,vec3(.34,.5,.16)),0.,1.);g=.045+.47*(1.-exp(-g*1.9));z=vec3(g);bool on=dot(y,vec3(1.))>.03;
     if(on){float hd=smoothstep(.34,.20,length(fract(mat2(.7071,.7071,-.7071,.7071)*gl_FragCoord.xy/5.)-.5));z=mix(z,y*(.25+1.35*g),.76);z+=y*hd*.09;}

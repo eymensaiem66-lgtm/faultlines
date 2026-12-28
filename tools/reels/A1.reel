@@ -1,0 +1,54 @@
+dur 14
+key 0 -97 40 1.42
+key 2.6 -95 39.5 1.62
+key 4.4 -32 37 .78
+key 6.6 -8 34 .95
+key 8 22 26 1.32
+key 10.8 24 26 1.42
+key 13.9 35 31.4 7.5
+cast -1 USA
+cast 1.3 ISR
+beam 1.5 4.6 USA ISR blue
+uncast 4.75 USA
+ship 2.6 5.0 24 36 27 34.5
+ship 5.0 9.5 27 34.5 -30 38
+ship 2.6 5.3 17 36 20 35
+ship 5.3 9.5 20 35 -34 36
+ship 2.6 5.6 29 33 31 33
+ship 5.6 9.8 31 33 -20 41
+cast 7.3 EGY
+cast 7.47 JOR
+cast 7.64 SYR
+cast 7.81 LBN
+cast 7.98 IRQ
+cast 8.15 SAU
+cast 8.32 KWT
+cast 8.49 BHR
+cast 8.66 QAT
+cast 8.83 ARE
+cast 9.0 OMN
+cast 9.17 YEM
+cast 9.34 SDN
+cast 9.51 LBY
+cast 9.68 TUN
+cast 9.85 DZA
+cast 10.02 MAR
+cast 10.19 MRT
+beam 10.6 99 EGY ISR
+beam 10.6 99 JOR ISR
+beam 10.6 99 SYR ISR
+beam 10.6 99 LBN ISR
+beam 10.65 99 IRQ ISR
+beam 10.65 99 SAU ISR
+beam 10.65 99 KWT ISR
+beam 10.7 99 BHR ISR
+beam 10.7 99 QAT ISR
+beam 10.7 99 ARE ISR
+beam 10.7 99 OMN ISR
+beam 10.65 99 YEM ISR
+beam 10.65 99 SDN ISR
+beam 10.65 99 LBY ISR
+beam 10.65 99 TUN ISR
+beam 10.7 99 DZA ISR
+beam 10.7 99 MAR ISR
+beam 10.7 99 MRT ISR

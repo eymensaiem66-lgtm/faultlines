@@ -18,6 +18,12 @@ void open(const string& window);
 void started();
 void afterTicks();
 void showLayer(int l);
+void castOn(int n, float t), castOff(int n);  // pick which countries are in the picture, for filming
+void castBeam(int a, int b, float t0, float t1, bool blue);
+void castShip(V2 a, V2 b, float t0, float t1);
+extern float castTime;
+void replaySeek(float day);
+void clean();             // nothing but the map, for filming
 void newsStyle(bool on);  // grey ground and black sea under any layer
 extern bool crimeMap;     // draw where the drugs go
 void prepare();           // before the map is drawn
