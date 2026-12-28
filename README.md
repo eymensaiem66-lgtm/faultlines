@@ -1,6 +1,6 @@
 # Fault Lines
 
-A map war sandbox. Run any country, or start your own state, uprising or militant group anywhere on Earth. There are no goals: do what you want and watch what the world does back.
+A map war sandbox. Run any country, or start your own state, uprising, militant group, political party or company anywhere on Earth. There are no goals: do what you want and watch what the world does back.
 
 ![War on the map](docs/war.jpg)
 
@@ -30,17 +30,24 @@ The first time, Windows may say it doesn't recognise the app, because the game i
 - **A deep economy.** Forty goods with supply chains, a world market where shortages push prices up, tax bands, sales tax, tariffs and subsidies per good, state or worker owned industries, power stations and their fuel, a central bank, printing money, currency pegs, bank runs, credit ratings, the IMF, default, a wealth fund, strikes, wages and working hours. Every country runs on the same rules.
 - **Trading strikes, short of war.** Two countries can hit each other with missiles and aircraft without any army crossing the border. Every hit pushes the tension up and quiet days bring it down. Hit back, hold fire, offer to stop, or let it become a real war. Most of these end in a ceasefire.
 - **War is a last step.** Countries don't invade each other out of nowhere. A crisis usually means strikes and then a ceasefire. The places that really could blow up, such as China and Taiwan, the two Koreas, Russia and Ukraine, or India and Pakistan, have a real chance of war. If you want chaos, turn up "How aggressive the world is" before you start.
-- **Quick starts.** Eleven situations you can be in with one click: Taiwan, a cartel, an uprising in Cork, Texas leaving, and more.
-- **The world talks back.** Leaders call to threaten, beg or gloat, and you answer them. Your country's newspaper prints a front page for the big moments, which you can save as a picture. Every leader is invented.
+- **Real parties and leaders.** Over 900 parties in 178 countries, with the people in office at the end of December 2026. Seat numbers are rough, and smaller parties are missing. Britain, Germany, Ireland, Canada and Australia start from polls taken in December 2026. Elsewhere support is mostly guessed from seats. Real leaders are only shown as who holds the office: the game never makes up words for them, and whoever follows them is invented. See any parliament under World → Parliaments.
+- **Take power from below.** Run any party in the world, or found your own party, trade union, officers' circle, religious or student movement, business club or secret society. Open offices, hold rallies, advertise, make promises, build coalitions and bring down the government in parliament. Or fill the streets, get people inside the army and police, plan a coup target by target, or arm your followers and rise up. Win, and you run the country until the voters throw you out. If they do, you're back in opposition.
+- **Run a company.** Ten trades: technology, arms, medicine, energy, mining, food, cars, construction, media and private military. Set prices and wages, build in any town, bet on big projects, buy rivals and lean on governments. Arms makers fill orders for armies. Private armies send brigades onto the map for whoever pays. Every company is invented.
+- **Quick starts.** Fifteen situations you can be in with one click: Taiwan, a cartel, an uprising in Cork, Texas leaving, and more.
+- **The world talks back.** Leaders call to threaten, beg or gloat, and you answer them. Your country's newspaper prints a front page for the big moments, which you can save as a picture. Everyone who speaks to you is invented.
 - **Watch your war back.** Press `R` for a timelapse of the whole war, and turn it into a video: vertical for TikTok and Reels, or widescreen. It's saved in the `videos` folder with no sound.
 - **Share worlds.** Save any situation as one file with World → Share this world. Your friend drops it onto their game and picks a side.
 - **Sound and music.** Made by the game itself. The music builds as your war gets worse. Volume is in the Game menu.
 - **Navies and landings.** Fleets sail the map, fight, blockade ports and shell coasts. To storm a beach, pick brigades and an enemy coast: they march to a port, load, and go in with your ships covering them. Troops and supply ships get sunk if an enemy fleet owns the water.
-- **Map layers.** State type, government, religion, factions, trade blocs, relations, stability, unrest, wealth, military strength and the underworld. Press `N` to step through them.
+- **Map layers.** State type, government, religion, factions, trade blocs, relations, stability, unrest, wealth, military strength, the underworld and the strongest party in every town. Press `N` to step through them.
 - **Trade blocs.** The EU, Mercosur, ASEAN and more, with members earning more together. Join, leave, invite people or start your own.
 - **Over 70 armed groups on today's map.** Militias, rebels, cartels, mafias and breakaway regions on every inhabited continent except Oceania, from Hezbollah and the Houthis to JNIM, the RSF, the Arakan Army, the Mexican cartels and the 'Ndrangheta. You can play any of them. Sizes and territory are rough, and the Dublin and Rotterdam gangs are invented.
 - **An underworld.** Nine trades, from cocaine and stolen fuel to protection money, with street prices that move when police break up sellers or everyone sells the same thing. Groups pay bribes, open front businesses, scare the police and push rivals off their streets. Run a country instead and you set the police, hunt corrupt officials, raid gangs or sell drugs legally in shops. Anyone can buy weapons on the black market.
 - **Groups that don't just die.** Lose your last town and you go into hiding. The money keeps coming, and when enough people have joined you, you pick a town and step back out. It's World → Underworld, and there is a map layer for it.
+
+![Leading a party](docs/party.jpg)
+
+![A private military company picking contracts](docs/company.jpg)
 
 ![Israel fires cruise missiles in a strike exchange](docs/exchange.jpg)
 
@@ -115,6 +122,8 @@ cmake --build build --config Release
 | `src/nukes.cpp` | Nuclear weapons and what follows |
 | `src/clash.cpp` | Strike exchanges below the level of war |
 | `src/underworld.cpp` | The black market, police, and groups going into hiding. Groups are listed in `assets/scenarios/today.inc` |
+| `src/parties.cpp` | Parties, elections, protest, coups. Real parties and leaders are in `assets/parties.txt` |
+| `src/corps.cpp` | Companies, contracts and rivals |
 | `src/voices.cpp` | Newspapers and leaders |
 | `src/fx.cpp` | Missiles, aircraft, explosions |
 | `src/sound.cpp` | Every sound and the music |
@@ -124,7 +133,7 @@ cmake --build build --config Release
 | `src/mapui.cpp`, `src/ui.cpp` | Symbols, windows, mouse and keys |
 | `src/world.cpp` | Map loading and balance tables |
 
-The wars are plain text files, so you can change them or add your own without building anything. See [docs/scenarios.md](docs/scenarios.md). Formable nations are plain text too: open `assets/formables.txt`, which explains itself at the top.
+The wars are plain text files, so you can change them or add your own without building anything. See [docs/scenarios.md](docs/scenarios.md). Formable nations are plain text too: open `assets/formables.txt`, which explains itself at the top. So are parties and leaders, in `assets/parties.txt`.
 
 ## Credits
 

@@ -36,6 +36,7 @@ int main(int c, char** v) {
     printf("[%s] %d days, %.2f ms/tick, worst %.0f ms\n", tag, days,
            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / days / TICKS, mx);
   };
+  loadParties("assets");
   loadScenarios("assets/scenarios");
   int which = c > 1 ? atoi(v[1]) : 0;
   auto cells = [](int n) { return (int)G.nat[n].cells; };
@@ -189,6 +190,7 @@ int main(int c, char** v) {
     printf("plans %d\n", plans);
   }
   if (which == 5) {  // armed groups on the modern map
+    loadParties("assets");
     loadScenarios("assets/scenarios");
     newGame(-1, 1);
     printf("%s", scenarioTrouble().c_str());
@@ -418,6 +420,7 @@ int main(int c, char** v) {
     }
   }
   if (which == 3) {  // every scenario: does it load cleanly, and what happens
+    loadParties("assets");
     loadScenarios("assets/scenarios");
     for (auto& sc : scenarios) {
       if (c > 2 && sc.file != string(v[2]) + ".txt") continue;

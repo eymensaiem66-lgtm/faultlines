@@ -880,6 +880,7 @@ void politics() {
     if (c.kind == STATE && c.happy[MILITARY] < .22f && c.stab < 26 && rnd() < .006f) {
       press(P_COUP, n, -1, c.cap);
       say("The army has seized power in " + c.name, 5, W.node[c.cap], {n});
+      newGov(n, -2, {}, 2);
       c.ideo = JUNTA;
       c.stab = 45;
       c.happy[MILITARY] = .8f;

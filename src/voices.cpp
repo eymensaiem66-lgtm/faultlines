@@ -13,32 +13,41 @@ static string fill(string t, const std::map<string, string>& m) {
   }
   return t;
 }
-string leaderName(int n) {  // the same invented person every time
-  static const char* F[7][8] = {{"Thomas", "Elena", "Marek", "Ingrid", "Stefan", "Claire", "Viktor", "Helena"},
-                                {"Karim", "Layan", "Yusuf", "Samira", "Tariq", "Nadira", "Faisal", "Rania"},
-                                {"Wei", "Min-seo", "Haruto", "Linh", "Arjun", "Meera", "Bayar", "Suda"},
-                                {"Kwame", "Amara", "Tendai", "Zola", "Sekou", "Nia", "Baraka", "Halima"},
-                                {"Mateo", "Lucia", "Rafael", "Camila", "Diego", "Paloma", "Andres", "Ines"},
-                                {"Grant", "Marian", "Walter", "Joan", "Curtis", "Evelyn", "Dale", "Ruth"},
-                                {"Tane", "Moana", "Jack", "Leilani", "Sione", "Kiri", "Bruce", "Mere"}};
-  static const char* L[7][8] = {{"Varga", "Holm", "Dravic", "Lenoir", "Brandau", "Kestrel", "Moroz", "Ostrander"},
-                                {"Al-Darwani", "Haddani", "Zubairi", "Qasimov", "Rahimzad", "Sayegh", "Mansourian", "Tabari"},
-                                {"Zhangwei", "Okamori", "Baeksu", "Phanrat", "Deshkar", "Tranvu", "Gankhuyar", "Sirikun"},
-                                {"Abdalleh", "Mwendai", "Okonjwo", "Dialoba", "Nkosani", "Tesfali", "Chirwada", "Boatengi"},
-                                {"Quintero", "Salvatier", "Brizuelo", "Montaldo", "Arrieta", "Cordobes", "Valdivar", "Peralte"},
-                                {"Hollister", "Whitcombe", "Redfearn", "Ashdown", "Calloway", "Thornbury", "Marlowe", "Keating"},
-                                {"Tuilagi", "Parata", "Whitlam-Hart", "Faleolo", "Ngatai", "Bannerman", "Vaka", "Rangi"}};
+static const char* F[7][8] = {{"Thomas", "Elena", "Marek", "Ingrid", "Stefan", "Claire", "Viktor", "Helena"},
+                              {"Karim", "Layan", "Yusuf", "Samira", "Tariq", "Nadira", "Faisal", "Rania"},
+                              {"Wei", "Min-seo", "Haruto", "Linh", "Arjun", "Meera", "Bayar", "Suda"},
+                              {"Kwame", "Amara", "Tendai", "Zola", "Sekou", "Nia", "Baraka", "Halima"},
+                              {"Mateo", "Lucia", "Rafael", "Camila", "Diego", "Paloma", "Andres", "Ines"},
+                              {"Grant", "Marian", "Walter", "Joan", "Curtis", "Evelyn", "Dale", "Ruth"},
+                              {"Tane", "Moana", "Jack", "Leilani", "Sione", "Kiri", "Bruce", "Mere"}};
+static const char* L[7][8] = {{"Varga", "Holm", "Dravic", "Lenoir", "Brandau", "Kestrel", "Moroz", "Ostrander"},
+                              {"Al-Darwani", "Haddani", "Zubairi", "Qasimov", "Rahimzad", "Sayegh", "Mansourian", "Tabari"},
+                              {"Zhangwei", "Okamori", "Baeksu", "Phanrat", "Deshkar", "Tranvu", "Gankhuyar", "Sirikun"},
+                              {"Abdalleh", "Mwendai", "Okonjwo", "Dialoba", "Nkosani", "Tesfali", "Chirwada", "Boatengi"},
+                              {"Quintero", "Salvatier", "Brizuelo", "Montaldo", "Arrieta", "Cordobes", "Valdivar", "Peralte"},
+                              {"Hollister", "Whitcombe", "Redfearn", "Ashdown", "Calloway", "Thornbury", "Marlowe", "Keating"},
+                              {"Tuilagi", "Parata", "Whitlam-Hart", "Faleolo", "Ngatai", "Bannerman", "Vaka", "Rangi"}};
+static int regionOf(int n) {
   auto& c = G.nat[n];
-  if (c.code == "ISR") return "Avner Talmari";
   static const char* me =
       "TUR SYR LBN ISR PSX JOR IRQ IRN SAU YEM OMN ARE QAT BHR KWT EGY LBY TUN DZA MAR AFG AZE UZB TKM TJK HOU HEZ HAM KTH ISL ";
-  int r = strstr(me, (c.code + " ").c_str()) ? 1
-          : c.cont == "Asia"                 ? 2
-          : c.cont == "Africa"               ? 3
-          : c.cont == "South America"        ? 4
-          : c.cont == "North America"        ? (c.code == "USA" || c.code == "CAN" ? 5 : 4)
-          : c.cont == "Oceania"              ? 6
-                                             : 0;
+  return strstr(me, (c.code + " ").c_str()) ? 1
+         : c.cont == "Asia"                 ? 2
+         : c.cont == "Africa"               ? 3
+         : c.cont == "South America"        ? 4
+         : c.cont == "North America"        ? (c.code == "USA" || c.code == "CAN" ? 5 : 4)
+         : c.cont == "Oceania"              ? 6
+                                            : 0;
+}
+string madeName(int n, uint32_t k) {
+  int r = regionOf(n);
+  return string(F[r][k % 8]) + " " + L[r][(k / 8) % 8];
+}
+string leaderName(int n) {  // the same invented person every time. A real leader is never quoted, a spokesperson talks instead
+  auto& c = G.nat[n];
+  if (n < (int)G.realm.size() && !G.realm[n].real && G.realm[n].leader.size()) return G.realm[n].leader;
+  if (c.code == "ISR") return "Avner Talmari";
+  int r = regionOf(n);
   int k = 0;  // counted, not hashed, so no two leaders in one region share a name
   static vector<std::pair<uint32_t, int>> seen;
   static uint32_t sd = 0;
@@ -59,6 +68,8 @@ string leaderName(int n) {  // the same invented person every time
 }
 string leaderRole(int n) {
   auto& c = G.nat[n];
+  if (n < (int)G.realm.size() && G.realm[n].real) return "Government spokesperson";
+  if (n < (int)G.realm.size() && G.realm[n].title.size()) return G.realm[n].title;
   if (c.kind == MILITANT) return "Commander";
   if (c.kind == UPRISING) return "Leader";
   return c.ideo == MONARCHY    ? "Head of the royal court"

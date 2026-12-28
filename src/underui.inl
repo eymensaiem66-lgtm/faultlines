@@ -308,7 +308,7 @@ static void underGroups() {
           if (SmallButton("Muscle in")) res(muscleIn(P, g), "Their corner is ours");
           tip("Costs $1B. Win and you take a piece of their best trade. Lose and you lose people.");
         } else if (SmallButton("Play as"))
-          playAs(g), sel.clear(), view::refreshColours();
+          become(g), sel.clear(), view::refreshColours();
       }
       PopID();
     }

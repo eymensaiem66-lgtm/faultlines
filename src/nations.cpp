@@ -403,6 +403,8 @@ void newGame(int player, float aggr, const Scenario* sc) {
   startNukes();
   startCrime();
   market();
+  startParties();
+  startCorps();
   startTradeBlocs();
   startFleets();
   recStart();
@@ -1032,6 +1034,7 @@ void answer(int id, int opt) {
   if (it == G.asks.end()) return;
   Ask a = *it;
   G.asks.erase(it);
+  if (a.kind >= 20) return a.kind < 40 ? partyAnswer(a.kind, a.from, a.data, opt) : corpAnswer(a.kind, a.from, a.data, opt);
   int n = G.player;
   if (n < 0) return;
   auto& N = G.nat[n];
@@ -1288,6 +1291,7 @@ int createFaction(const FactionSpec& s, string& err) {
   people(n);
   templates(n);
   G.nat[id] = n;
+  if (id < (int)G.realm.size()) freshRealm(id);
   ecoFresh(id);
   {
     auto &a = G.eco[id], &b = G.eco[h];  // it starts with the prices and power stations it grew up with
@@ -1827,6 +1831,8 @@ void daily() {
   voices();
   nukes();
   underworld();
+  realms();
+  corpsDay();
   aiForms();
   for (int n = d % 7; n < (int)G.nat.size(); n += 7) aiMoney(n);
   static int seen = 0;
@@ -2092,6 +2098,87 @@ struct Ar {
     io(l.escort);
     io(l.told);
   }
+  void io(Party& p) {
+    io(p.name);
+    io(p.tag);
+    io(p.boss);
+    io(p.lean);
+    io(p.sort);
+    io(p.gov);
+    io(p.banned);
+    io(p.made);
+    io(p.seats);
+    io(p.votes);
+    io(p.base);
+    io(p.cash);
+    io(p.men);
+    io(p.heat);
+    io(p.arms);
+    io(p.reach);
+    io(p.col);
+  }
+  void io(Realm& r) {
+    io(r.leader);
+    io(r.title);
+    io(r.real);
+    io(r.last);
+    io(r.lead);
+    io(r.next);
+    io(r.since);
+    io(r.every);
+    io(r.fair);
+    io(r.street);
+    io(r.p);
+  }
+  void io(Role& r) {
+    io(r.kind);
+    io(r.nat);
+    io(r.id);
+    io(r.cap);
+    io(r.plan);
+    io(r.backer);
+    io(r.power);
+    io(r.vow);
+    io(r.cd);
+    io(r.woo);
+    io(r.due);
+    io(r.lastAsk);
+    io(r.branch);
+    io(r.report);
+  }
+  void io(Contract& c) {
+    io(c.id);
+    io(c.nat);
+    io(c.eq);
+    io(c.qty);
+    io(c.left);
+    io(c.pay);
+    io(c.days);
+    io(c.till);
+    io(c.units);
+  }
+  void io(Corp& c) {
+    io(c.name);
+    io(c.field);
+    io(c.alive);
+    io(c.mine);
+    io(c.nat);
+    io(c.hq);
+    io(c.col);
+    io(c.cash);
+    io(c.debt);
+    for (float* f : {&c.quality, &c.brand, &c.price, &c.wage, &c.lab, &c.ads, &c.sales, &c.profit, &c.year, &c.share, &c.stake,
+                     &c.value, &c.royal, &c.heat, &c.men})
+      io(*f);
+    io(c.idea);
+    io(c.ideaLeft);
+    io(c.ideaAll);
+    io(c.done);
+    io(c.site);
+    io(c.pull);
+    io(c.deal);
+    io(c.log);
+  }
   void io(Nation::Train& t) {
     io(t.t);
     io(t.left);
@@ -2204,6 +2291,10 @@ struct Ar {
     io(g.ratio0);
     io(g.asset);
     io(g.jobs);
+    io(g.realm);
+    io(g.role);
+    io(g.corps);
+    io(g.offers);
     io(g.crime);
     io(g.black);
     io(g.black0);
@@ -2302,6 +2393,43 @@ static bool sane(Game& g) {
         if (!num(x) || x < 0) return false;
   for (float x : g.world)
     if (!num(x)) return false;
+  if (g.realm.size() != MAXN || g.corps.size() > 400 || g.offers.size() > 200) return false;
+  for (auto& r : g.realm) {
+    if (r.p.size() > 40 || r.lead < -1 || r.lead >= (int)r.p.size() || !num(r.every) || !num(r.fair) || !num(r.street))
+      return false;
+    for (auto& p : r.p) {
+      if (p.lean >= LEANN || p.sort >= SORTN) return false;
+      for (float v : {p.seats, p.votes, p.base, p.cash, p.men, p.heat, p.arms, p.reach[0], p.reach[1], p.reach[2], p.reach[3]})
+        if (!num(v)) return false;
+    }
+  }
+  {
+    auto& r = g.role;
+    if (r.kind > 2 || !num(r.cap) || r.backer < -1 || r.backer >= N || r.branch.size() > 9999 || r.report.size() > 40)
+      return false;
+    if (r.kind == 1 && (r.nat < 0 || r.nat >= N || r.id < 0 || r.id >= (int)g.realm[r.nat].p.size())) return false;
+    if (r.kind == 2 && (r.id < 0 || r.id >= (int)g.corps.size())) return false;
+    for (auto& [t, k] : r.branch)
+      if (t < 0 || t >= W.NT || k < 0 || k > 5) return false;
+    for (float v : r.woo)
+      if (!num(v)) return false;
+  }
+  auto fine = [&](const Contract& c) { return c.nat >= 0 && c.nat < N && c.eq < EQN && num(c.qty) && num(c.left) && num(c.pay); };
+  for (auto& c : g.offers)
+    if (!fine(c)) return false;
+  for (auto& c : g.corps) {
+    if (c.field >= FIELDN || c.nat < 0 || c.nat >= N || c.hq < 0 || c.hq >= W.NT || c.site.size() > 2000 || c.idea < -1 ||
+        c.idea > 3)
+      return false;
+    if (!std::isfinite(c.cash) || !std::isfinite(c.debt) || !num(c.quality) || !num(c.price) || !num(c.value) || !num(c.profit))
+      return false;
+    for (auto& s : c.site)
+      if (s.town < 0 || s.town >= W.NT || !num(s.size) || !num(s.hp)) return false;
+    for (auto& [n, v] : c.pull)
+      if (n < 0 || n >= N || !num(v)) return false;
+    for (auto& d : c.deal)
+      if (!fine(d)) return false;
+  }
   if (g.crime.size() != MAXN) return false;
   for (auto& c : g.crime) {
     const float* f = &c.make[0];
@@ -2411,7 +2539,7 @@ static bool saneTape(const Replay& r) {
   }
   return true;
 }
-constexpr uint32_t SAVEV = 0x464C5336, SHAREV = 0x464C5733;
+constexpr uint32_t SAVEV = 0x464C5337, SHAREV = 0x464C5734;
 bool saveGame(const string& f) {
   FILE* h = fopen((f + ".tmp").c_str(), "wb");
   if (!h) return false;

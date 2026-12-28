@@ -197,6 +197,7 @@ const LayerDef LAYER[LAYERN] = {
     {"Military strength", "Army, air force and navy together", false},
     {"Formable nation", "What you hold of the nation you picked under World, Formable nations", true},
     {"Underworld", "Who runs the streets, and where the drugs go", true},
+    {"Parties", "The strongest party in every town", true},
 };
 using C3 = std::array<float, 3>;
 static C3 ramp(float x, C3 a, C3 b, C3 c) {
@@ -261,7 +262,16 @@ int layerColours(int L, int who, vector<C3>& col, vector<LayerKey>& key) {
         ppl[townFaith(t)] += W.town[t].pop;
       } else if (L == L_FORM)
         break;
-      else if (L == L_CRIME) {
+      else if (L == L_PARTY) {
+        int n = hold(t), b = topParty(t);
+        if (b < 0)
+          col[t] = GREY;
+        else {
+          auto& p = G.realm[n].p[b];
+          float k = clampv(.35f + townVote(t)[b] * .95f, .35f, 1.f);
+          col[t] = mixc({.16f, .18f, .21f}, {p.col[0], p.col[1], p.col[2]}, k);
+        }
+      } else if (L == L_CRIME) {
         int g;
         float k = gripOn(t, &g);
         C3 dark = {.15f, .17f, .20f};
@@ -286,6 +296,20 @@ int layerColours(int L, int who, vector<C3>& col, vector<LayerKey>& key) {
       key.push_back({"Yours", {mine[0], mine[1], mine[2]}, 0});
       key.push_back({"Your puppets", {pup[0], pup[1], pup[2]}, 0});
       key.push_back({"Still missing", {rest[0], rest[1], rest[2]}, 0});
+      return 1;
+    }
+    if (L == L_PARTY) {
+      int n = G.role.kind == 1 ? G.role.nat : who;
+      if (n >= 0 && n < (int)G.realm.size()) {
+        vector<int> o;
+        for (int i = 0; i < (int)G.realm[n].p.size(); i++) o.push_back(i);
+        std::sort(o.begin(), o.end(), [&](int a, int b) { return G.realm[n].p[a].votes > G.realm[n].p[b].votes; });
+        for (int i : o)
+          if (key.size() < 9) {
+            auto& p = G.realm[n].p[i];
+            key.push_back({p.name, {p.col[0], p.col[1], p.col[2]}, 0});
+          }
+      }
       return 1;
     }
     if (L == L_CRIME) {
@@ -420,6 +444,18 @@ string layerText(int L, int n, int t, int who) {
     case L_STAB:
       snprintf(b, 96, "%.0f%% stable", c.stab);
       return b;
+    case L_PARTY: {
+      auto& v = townVote(t);
+      vector<int> o(v.size());
+      for (size_t i = 0; i < o.size(); i++) o[i] = (int)i;
+      std::sort(o.begin(), o.end(), [&](int a, int b) { return v[a] > v[b]; });
+      string r;
+      for (size_t i = 0; i < o.size() && i < 4; i++) {
+        snprintf(b, 96, "%s%s %.0f%%", i ? ", " : "", G.realm[n].p[o[i]].tag.c_str(), v[o[i]] * 100);
+        r += b;
+      }
+      return r;
+    }
     case L_CRIME: {
       int g;
       float k = gripOn(t, &g);

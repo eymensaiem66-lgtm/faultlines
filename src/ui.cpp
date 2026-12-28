@@ -14,7 +14,7 @@ bool paused = true, menu = true, quit = false, replaying = false;
 int speed = 2;
 float S = 1;
 ImFont *fBody, *fHead, *fBold;
-static int ecoTab = -1, underTab = -1;
+static int ecoTab = -1, underTab = -1, roleTab = -1;
 static ImFont *fMast, *fNews, *fPrint;
 static void loadPrefs();
 static void savePrefs();
@@ -52,7 +52,8 @@ static std::map<string, bool> W_;
 static bool& on(const char* n) { return W_[n]; }
 void open(const string& full) {
   string n = full.substr(0, full.find(':'));
-  if (full.size() > n.size()) (n == "Underworld" ? underTab : ecoTab) = atoi(full.c_str() + n.size() + 1);
+  if (full.size() > n.size())
+    (n == "Underworld" ? underTab : n == "Party" || n == "Company" ? roleTab : ecoTab) = atoi(full.c_str() + n.size() + 1);
   W_[n] = true;
 }
 static void tell(const string& s, bool bad = true) {
@@ -116,6 +117,11 @@ static void jump(V2 p, float z) {
   fly = 0;
 }
 static Nation& me() { return G.nat[G.player]; }
+static void become(int n) {  // leave whatever you were behind
+  G.role = Role();
+  for (auto& c : G.corps) c.mine = false;
+  playAs(n);
+}
 static bool playing() { return G.player >= 0 && G.player < (int)G.nat.size() && G.nat[G.player].alive; }
 static bool mkdirs(const string& d) {
 #ifdef _WIN32
@@ -322,6 +328,10 @@ static void layerMenu();
 static void replayGo() {
   if (!openReplay()) tell("Nothing to watch yet. Let a week go by first");
 }
+static void roleBar(float dw);
+static void menuParty(float ag);
+static void menuCorp(float ag);
+static void roleMarks();
 static void topBar() {
   float dw = GetIO().DisplaySize.x;
   PushStyleVar(ImGuiStyleVar_FramePadding, {8 * S, 6 * S});
@@ -362,6 +372,14 @@ static void topBar() {
       else if (GetStyle().Colors[ImGuiCol_Text].x == cGold.x)
         PopStyleColor();
     }
+    for (auto* q : {"Party", "Company"}) {
+      if (G.role.kind != (*q == 'P' ? 1 : 2)) continue;
+      bool& o = on(q);
+      if (o) PushStyleColor(ImGuiCol_Text, cGold);
+      bool was = o;
+      if (MenuItem(q)) o = !o;
+      if (was) PopStyleColor();
+    }
     if (fold && BeginMenu("More")) {
       for (int i = 0; i < fold; i++) MenuItem(spare[i], nullptr, &on(spare[i]));
       EndMenu();
@@ -377,6 +395,7 @@ static void topBar() {
         if (playing() && MenuItem("Messages")) open("Messages");
         if (playing() && MenuItem("Formable nations")) open("Formable nations");
         if (playing() && MenuItem("Nuclear war room")) open("Nuclear war room");
+        if (MenuItem("Parliaments")) open("Parliaments");
         if (MenuItem("Underworld")) open("Underworld");
         if (MenuItem("Newspapers")) open("Newspapers");
         if (MenuItem("Watch your war back", "R")) replayGo();
@@ -452,6 +471,7 @@ static void topBar() {
   }
   PopFont();
   PopStyleVar();
+  roleBar(dw);
   if (!playing()) return;
   auto& n = me();
   SetNextWindowPos({0, 32 * S});
@@ -2353,6 +2373,7 @@ static bool facForm() {  // true when something was created
       focus(W.node[spec.town], clampv(300 / spec.radius, 6.f, 26.f));
       view::refreshColours();
       sel.clear();
+      if (spec.play) G.role = Role();
       tell(spec.name + (spec.play ? " is yours. Good luck." : " has appeared."), false);
       spec.town = -1;
     }
@@ -2383,7 +2404,7 @@ static void facWin() {
         }
         if (SmallButton("Show")) focus(W.node[n.cap], 9);
         SameLine();
-        if (G.player != (int)i && SmallButton("Play as")) playAs((int)i), view::refreshColours(), sel.clear();
+        if (G.player != (int)i && SmallButton("Play as")) become((int)i), view::refreshColours(), sel.clear();
         SameLine();
         if (G.player >= 0 && G.player != (int)i && SmallButton("Diplomacy")) dip = (int)i, open("Diplomacy");
         SameLine();
@@ -2509,9 +2530,9 @@ static void sandWin() {
   SetNextItemWidth(180 * S);
   natCombo("##p", pa);
   SameLine();
-  if (Button("Play as")) playAs(pa), sel.clear(), go();
+  if (Button("Play as")) become(pa), sel.clear(), go();
   SameLine();
-  if (Button("Just watch")) playAs(-1), sel.clear(), go();
+  if (Button("Just watch")) become(-1), sel.clear(), go();
   if (playing()) {
     if (Button("Money")) me().money += 100;
     SameLine();
@@ -2743,6 +2764,7 @@ static void askWin() {
 
 #include "worldui.inl"
 #include "underui.inl"
+#include "roleui.inl"
 /* ---------- the press ---------- */
 static std::map<int, unsigned> photo;
 static int paperOpen = -1, saveIn = 0;
@@ -3065,6 +3087,7 @@ void dropped(const char* f) {
   } else if (p.extension() == ".txt") {
     std::filesystem::copy_file(p, std::filesystem::path(assetDir) / "scenarios" / p.filename(),
                                std::filesystem::copy_options::skip_existing, ec);
+    loadParties(assetDir);
     loadScenarios(assetDir + "/scenarios");
     tell(ec ? "Couldn't copy the file" : "Added to Scenarios", (bool)ec);
   } else
@@ -3224,10 +3247,33 @@ static bool story(const char* file, const char* as) {
   for (auto& x : scenarios)
     if (x.file == string(file) + ".txt") {
       newGame(-1, 1, &x);
-      playAs(typeIdx(as));
+      become(typeIdx(as));
       return true;
     }
   return false;
+}
+static bool partyStart(const char* code, const char* tag) {
+  int n = typeIdx(code), id = -1;
+  if (n < 0) return false;
+  float col[3] = {.95f, .80f, .32f};
+  if (!tag)
+    id = foundParty(n, "The New Voice", LN_LIB, 0, col);
+  else
+    for (int i = 0; i < (int)G.realm[n].p.size(); i++)
+      if (G.realm[n].p[i].tag == tag) id = i;
+  if (id < 0) return false;
+  beParty(n, id);
+  setLayer(L_PARTY);
+  open("Party");
+  return true;
+}
+static bool corpStart(const char* name, int f, const char* code) {
+  int n = typeIdx(code);
+  if (n < 0) return false;
+  float col[3] = {.35f, .65f, .9f};
+  beCorp(foundCorp(name, (uint8_t)f, G.nat[n].cap, col, 8));
+  open("Company");
+  return true;
 }
 static const vector<Quick>& quicks() {
   static vector<Quick> q = {
@@ -3322,6 +3368,34 @@ static const vector<Quick>& quicks() {
        {127.8f, 37.f},
        15,
        [] { return story("korea", "KOR"); }},
+      {"The other side of the house",
+       "Lead Ireland's Social Democrats from eleven seats to government.",
+       "IRL",
+       2,
+       {-8.f, 53.3f},
+       7,
+       [] { return newGame(-1, 1), partyStart("IRL", "SD"); }},
+      {"A new voice in Belarus",
+       "Found a movement where elections don't count. Fill the squares.",
+       "BLR",
+       3,
+       {28.f, 53.5f},
+       8,
+       [] { return newGame(-1, 1), partyStart("BLR", nullptr); }},
+      {"A garage in Dublin",
+       "Eight billion, one small campus and a big idea.",
+       "IRL",
+       1,
+       {-6.3f, 53.3f},
+       7,
+       [] { return newGame(-1, 1), corpStart("Harbour Systems", F_TECH, "IRL"); }},
+      {"Dogs for hire",
+       "Three brigades and no flag. Somebody is always losing a war.",
+       "ZAF",
+       2,
+       {25.f, 5.f},
+       2.4f,
+       [] { return newGame(-1, 1), corpStart("Sundowner Group", F_SOLDIERS, "ZAF"); }},
       {"World on fire",
        "Everyone is angry and nobody is patient. You are Turkey.",
        "TUR",
@@ -3357,7 +3431,8 @@ static void quickTab() {
   if (G.scene.empty() && G.tick == 0)
     for (auto& n : G.nat)
       if (n.host >= 0 && !extra.count(n.code)) extra[n.code] = n;
-  float w = (GetContentRegionAvail().x - 8 * S) / 2, h = std::max(66 * S, (GetContentRegionAvail().y - 42 * S) / 5 - 9 * S);
+  float w = (GetContentRegionAvail().x - 8 * S) / 2,
+        h = std::max(58 * S, (GetContentRegionAvail().y - 42 * S) / ((quicks().size() + 1) / 2) - 7 * S);
   BeginChild("q", {0, -42 * S});
   auto* L = GetWindowDrawList();
   for (size_t i = 0; i < q.size(); i++) {
@@ -3518,6 +3593,18 @@ static void menuWin() {
       PushFont(fHead, 18 * S);
       EndTabItem();
     }
+    if (BeginTabItem("Take power")) {
+      PopFont();
+      menuParty(aggr);
+      PushFont(fHead, 18 * S);
+      EndTabItem();
+    }
+    if (BeginTabItem("Run a company")) {
+      PopFont();
+      menuCorp(aggr);
+      PushFont(fHead, 18 * S);
+      EndTabItem();
+    }
     bool sc = BeginTabItem("Scenarios");
     if (sc) {
       PopFont();
@@ -3587,7 +3674,7 @@ static void menuWin() {
         }
         EndChild();
         BeginDisabled(as < 0 || !G.nat[as].alive);
-        if (Button(as >= 0 ? ("Play as " + G.nat[as].name).c_str() : "Pick a side", {250 * S, 32 * S})) playAs(as), started();
+        if (Button(as >= 0 ? ("Play as " + G.nat[as].name).c_str() : "Pick a side", {250 * S, 32 * S})) become(as), started();
         EndDisabled();
       } else if (pick < 0) {
         PushTextWrapPos();
@@ -3638,7 +3725,7 @@ static void menuWin() {
         if (Button(side >= 0 ? ("Play as " + G.nat[side].name).c_str() : "Pick a side", {250 * S, 32 * S})) {
           G.follow = happen;
           G.aiWars = others;
-          playAs(side);
+          become(side);
           started();
           if (done.count(side))
             jump(lonlat((float)x.lon, (float)x.lat), (float)x.zoom);  // one of the main sides: open on the war
@@ -3650,7 +3737,7 @@ static void menuWin() {
         if (Button("Just watch", {110 * S, 32 * S})) {
           G.follow = happen;
           G.aiWars = others;
-          playAs(-1);
+          become(-1);
           started();
           jump(lonlat((float)x.lon, (float)x.lat), (float)x.zoom);
         }
@@ -3736,11 +3823,13 @@ static void lostWin() {
   PushFont(fHead, 0);
   Begin("Your side is gone", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse);
   PopFont();
-  TextUnformatted("You hold no land and have no army left.");
+  TextUnformatted(G.role.kind == 2   ? "The company is gone, and the phones have stopped ringing."
+                  : G.role.kind == 1 ? "The country you wanted to run no longer exists."
+                                     : "You hold no land and have no army left.");
   if (Button("Watch how it happened", {-1, 0})) G.over = false, replayGo();
-  if (Button("Keep watching")) playAs(-1), view::refreshColours();
+  if (Button("Keep watching")) become(-1), view::refreshColours();
   SameLine();
-  if (Button("Play someone else")) playAs(-1), open("Sandbox"), view::refreshColours();
+  if (Button("Play someone else")) become(-1), open("Sandbox"), view::refreshColours();
   SameLine();
   if (Button("Main menu")) G.over = false, menu = true;
   End();
@@ -4134,6 +4223,7 @@ void frame(float dt) {
   if (menu) {
     if (tool != T_HOME) menuWin();
   } else if (!hidden) {
+    roleMarks();
     topBar();
     if (playing()) {
       armyWin();
@@ -4159,6 +4249,9 @@ void frame(float dt) {
     if (flagSheet) sheet();
     if (playing()) nationsWin(), nukeWin(), formNotice();
     underWin();
+    partyWin();
+    corpWin();
+    politicsWin();
     papersWin();
     msgsWin();
     shareWin();

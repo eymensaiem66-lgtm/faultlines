@@ -381,6 +381,110 @@ struct Crime {  // the shadow side of a country or an armed group. Floats first,
   int home = -1, hideDay = 0, hideTill = 0, raidDay = -99, actDay = -99, dealDay = -999;
   uint8_t hidden = 0, legal = 0, mob = 0;  // legal: one bit for each drug that shops may sell. mob: never wants to run a country
 };
+/* ---------- parties, movements and companies ---------- */
+enum Lean : uint8_t {
+  LN_COM,
+  LN_LEFT,
+  LN_SOC,
+  LN_GREEN,
+  LN_CEN,
+  LN_LIB,
+  LN_CON,
+  LN_NAT,
+  LN_REL,
+  LN_REG,
+  LN_BIG,
+  LN_KING,
+  LN_ARMY,
+  LEANN
+};
+struct LeanDef {
+  char key;
+  const char* name;
+  Ideo rule;         // what a takeover turns the country into
+  float at;          // left to right, -1 to 1
+  float like[CLSN];  // who listens to it
+  float col[3];
+};
+extern const LeanDef LEAN[LEANN];
+enum Sort : uint8_t { S_PARTY, S_UNION, S_OFFICERS, S_CLERGY, S_STUDENTS, S_TYCOONS, S_CELL, SORTN };
+struct SortDef {
+  const char *name, *what;
+};
+extern const SortDef SORT[SORTN];
+enum Hold : uint8_t { H_ARMY, H_POLICE, H_COURTS, H_MEDIA, HOLDN };  // places a movement can have its own people
+extern const char* HOLDS[HOLDN];
+struct Party {
+  string name, tag, boss;  // boss: always invented, and only for groups the player made or runs
+  uint8_t lean = LN_CEN, sort = S_PARTY;
+  bool gov = false, banned = false, made = false;
+  float seats = 0, votes = 0, base = 0;         // shares, 0 to 1
+  float cash = 0, men = 1, heat = 0, arms = 0;  // millions, thousands of members, how hard the police look, armed followers
+  float reach[HOLDN] = {};
+  float col[3] = {.5f, .5f, .5f};
+};
+struct Realm {  // who runs a country
+  string leader, title;
+  bool last = false;                      // may not stand again
+  bool real = false;                      // a real person holds the office. The game never makes up words for them
+  int lead = -1, next = -1, since = 0;    // leading party, day of the next vote
+  float every = 4, fair = 5, street = 0;  // street: protests, 100 brings the government down
+  vector<Party> p;
+};
+const int PROMISEN = 8, DEEDN = 14;
+struct PromiseDef {
+  const char *name, *test;
+  float like[CLSN];
+};
+extern const PromiseDef PROMISE[PROMISEN];
+struct Role {        // what the player is when not simply a country
+  uint8_t kind = 0;  // 0 a country, 1 a party or movement, 2 a company
+  int nat = -1, id = -1;
+  float cap = 20;                          // political capital
+  int plan = -1, backer = -1, power = -1;  // day the coup plan began, who pays in secret, day it took office
+  uint8_t vow = 0;                         // promises made, one bit each
+  int cd[DEEDN] = {};
+  float woo[CLSN] = {};
+  float due = 0;  // the money the open question is about
+  int lastAsk = -1;
+  std::map<int, int> branch;
+  vector<string> report;
+};
+enum Field : uint8_t { F_TECH, F_ARMS, F_MEDS, F_ENERGY, F_MINING, F_FOOD, F_CARS, F_BUILD, F_MEDIA, F_SOLDIERS, FIELDN };
+struct FieldDef {
+  const char *key, *name, *what, *site;
+  uint8_t good[2];
+  float margin;
+  const char* idea[4];  // big projects
+  float col[3];
+};
+extern const FieldDef FIELD[FIELDN];
+struct Plant_ {
+  int town = -1;
+  float size = 1, hp = 1;
+};
+struct Contract {
+  int id = 0, nat = -1;
+  uint8_t eq = 0;                    // for soldiers: brigades
+  float qty = 0, left = 0, pay = 0;  // pay in total, or a day for soldiers
+  int days = 0, till = 0;
+  vector<int> units;
+};
+struct Corp {
+  string name;
+  uint8_t field = 0;
+  bool alive = true, mine = false;
+  int nat = 0, hq = 0;
+  float col[3] = {.5f, .5f, .5f};
+  double cash = 5, debt = 0;                                                    // billions
+  float quality = 30, brand = 10, price = 1, wage = 1, lab = .02f, ads = .01f;  // lab and ads: share of sales
+  float sales = 0, profit = 0, year = 0, share = 0, stake = 1, value = 5, royal = 0, heat = 0, men = 0;
+  int idea = -1, ideaLeft = 0, ideaAll = 1, done = 0;
+  vector<Plant_> site;
+  std::map<int, float> pull;  // how much each government listens
+  vector<Contract> deal;
+  vector<float> log;
+};
 struct Dated {  // something that happened on a known day
   int day = 0, a = -1, b = -1, c = -1, n = 0;
   V2 p;
@@ -483,6 +587,10 @@ struct Game {
   vector<std::array<float, 2>> size0;  // each homeland's wealth and oil on the first day
   vector<Scar> scars;
   double nukeDead = 0;
+  vector<Realm> realm;  // one for every slot
+  Role role;
+  vector<Corp> corps;
+  vector<Contract> offers;
   vector<Crime> crime;                 // one for every slot, like eco
   std::array<float, 9> black, black0;  // street prices, and what they are measured against
   vector<string> formed;               // nations that have been proclaimed
@@ -728,6 +836,67 @@ void crimeAnswer(int kind, int from, int data, int opt);
 void dig(int n, int from, int town, float radius);  // a ragged patch of ground around a town
 void sendHome();
 
+// parties, movements and taking power
+void loadParties(const string& dir);
+void startParties(), realms();
+void freshRealm(int n);
+string madeName(int n, uint32_t k);    // an invented person from that part of the world
+const vector<float>& townVote(int t);  // how each party does in a town
+vector<float> polls(int n);
+int topParty(int t);
+Party* myParty();
+Realm* myRealm();
+float partyScale(int n), partyPay(int n, const Party& p), armyLoyal(int n);
+void beParty(int n, int id), beCorp(int id);
+int foundParty(int n, const string& name, uint8_t lean, uint8_t sort, const float* col);
+void newGov(int n, int lead, vector<int> with, int how);  // how: 0 a vote, 1 parliament, 2 a coup, 3 the streets
+vector<int> coalition(int n, int lead);
+void holdVote(int n, bool snap = false);
+enum Deed {
+  D_BRANCH,
+  D_RALLY,
+  D_ADS,
+  D_WOO,
+  D_ATTACK,
+  D_CONFID,
+  D_PACT,
+  D_MARCH,
+  D_STRIKE,
+  D_REACH,
+  D_ARM,
+  D_BACK,
+  D_FUND,
+  D_LAW
+};
+struct DeedCost {
+  float cap, cash;
+  int days;
+};
+DeedCost deedCost(int d, int arg = 0);
+string deed(int d, int arg = 0);               // does it, or says why not
+float confidence(vector<int>* yes = nullptr);  // the share of seats that would vote the government out
+struct CoupGoal {
+  const char *name, *what;
+  float guard;
+};
+vector<CoupGoal> coupGoals();
+int coupMen();
+float coupOdds(float men, float guard);
+string planCoup(bool on), runCoup(const int* men), startRising(int town);
+string callVote(int days), delayVote();
+void partyAnswer(int kind, int from, int data, int opt);
+bool kept(int n, int promise);
+
+// companies
+void startCorps(), corpsDay();
+Corp* myCorp();
+int foundCorp(const string& name, uint8_t field, int town, const float* col, double cash);
+float siteCost(const Corp& c, int town), siteCap(const Corp& c), marketOf(int field);
+string corpBuild(int town), corpSell(int i), corpIdea(int k), corpLobby(int n, int what), corpShares(int what), corpBuy(int i),
+    corpLoan(double v), takeOffer(int i), corpCoup(int n);
+float ideaCost(const Corp& c, int k), ideaOdds(const Corp& c, int k);
+void corpAnswer(int kind, int from, int data, int opt);
+
 // nations you can form
 const int LAYOUTN = 21, EMBLEMN = 27;
 extern const char* LAYOUTNAME[LAYOUTN];
@@ -779,7 +948,22 @@ void mergeFleets(const vector<int>& ids);
 // what the map can be coloured by
 const int FAITHN = 12;
 extern const char* FAITH[FAITHN];
-enum Layer { L_KIND, L_GOV, L_FAITH, L_SIDES, L_TRADE, L_LIKES, L_STAB, L_UNREST, L_WEALTH, L_ARMY, L_FORM, L_CRIME, LAYERN };
+enum Layer {
+  L_KIND,
+  L_GOV,
+  L_FAITH,
+  L_SIDES,
+  L_TRADE,
+  L_LIKES,
+  L_STAB,
+  L_UNREST,
+  L_WEALTH,
+  L_ARMY,
+  L_FORM,
+  L_CRIME,
+  L_PARTY,
+  LAYERN
+};
 struct LayerDef {
   const char *name, *what;
   bool town;

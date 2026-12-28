@@ -58,6 +58,7 @@ int main(int argc, char** argv) {
   loadLayers(dir + "/assets");
   loadFormables(dir + "/assets");
   loadEconomy(dir + "/assets");
+  loadParties(dir + "/assets");
   loadScenarios(dir + "/assets/scenarios");
   glfwSetErrorCallback([](int, const char* e) { fprintf(stderr, "%s\n", e); });
   if (!glfwInit()) {
@@ -107,7 +108,7 @@ int main(int argc, char** argv) {
   ui::focus({2020, W.y0 + 560}, 2.6f);
   ui::cam.z = 2.6f;
   if (o.count("quick")) ui::quickStart(atoi(o["quick"].c_str()));
-  if (shot || o.count("play") || o.count("scenario")) {
+  if (shot || o.count("play") || o.count("scenario") || o.count("party") || o.count("corp")) {
     if (o.count("play")) {
       newGame(typeIdx(o["play"]), 1);
       ui::started();
@@ -122,6 +123,22 @@ int main(int argc, char** argv) {
           ui::started();
           ui::cam.x = c.x, ui::cam.y = c.y, ui::cam.z = (float)s.zoom;
         }
+    }
+    if (o.count("party")) {  // IRL:SD
+      string c = o["party"], t = c.size() > 4 ? c.substr(4) : "";
+      int n = typeIdx(c.substr(0, 3));
+      if (n >= 0)
+        for (int i = 0; i < (int)G.realm[n].p.size(); i++)
+          if (G.realm[n].p[i].tag == t) beParty(n, i);
+      ui::started();
+      if (n >= 0) ui::cam.x = W.node[G.nat[n].cap].x, ui::cam.y = W.node[G.nat[n].cap].y, ui::cam.z = 7;
+    }
+    if (o.count("corp")) {  // 0:IRL
+      int n = typeIdx(o["corp"].substr(2));
+      float col[3] = {.35f, .65f, .9f};
+      if (n >= 0) beCorp(foundCorp("Harbour Systems", (uint8_t)atoi(o["corp"].c_str()), G.nat[n].cap, col, 8));
+      ui::started();
+      if (n >= 0) ui::cam.x = W.node[G.nat[n].cap].x, ui::cam.y = W.node[G.nat[n].cap].y, ui::cam.z = 5;
     }
     if (o.count("war")) printf("war: %s\n", declareWar(G.player, typeIdx(o["war"])).c_str());
     if (o.count("attack"))
