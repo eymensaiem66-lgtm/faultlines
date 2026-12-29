@@ -57,6 +57,7 @@ static bool msgBad = false;
 static int layer = -1, likeWho = -1;
 static bool layerDirty = true;
 static V2 boxA;
+static bool handsOff = false;  // new games start with every minister hired
 static bool dragging = false;
 static V2 dragAt;
 static float tzoom = 1;
@@ -367,9 +368,9 @@ static void topBar() {
   PushStyleVar(ImGuiStyleVar_FramePadding, {8 * S, 6 * S});
   PushFont(fHead, 17 * S);
   if (BeginMainMenuBar()) {
-    static const char* names[] = {"Army",      "Air",        "Navy",     "Strikes",   "Logistics",    "Production",
-                                  "Resources", "Economy",    "Politics", "Diplomacy", "Construction", "Formations",
-                                  "Research",  "Statistics", "Factions", "Sandbox"};
+    static const char* names[] = {"Army",      "Air",       "Navy",       "Strikes",   "Logistics",    "Production",
+                                  "Resources", "Economy",   "Politics",   "Diplomacy", "Construction", "Formations",
+                                  "Research",  "Ministers", "Statistics", "Factions",  "Sandbox"};
     bool pl = playing();
     // on a narrow window the less used ones move into "More"
     float gap = GetStyle().ItemSpacing.x * 2,
@@ -378,10 +379,10 @@ static void topBar() {
       if (pl) room -= CalcTextSize(n).x + gap;
     for (auto* n : {"World (0)", "Layers", "Map", "Game"}) room -= CalcTextSize(n).x + gap;
     static const char* spare[] = {"Formations", "Statistics", "Resources",    "Research", "Factions",
-                                  "Logistics",  "Economy",    "Construction", "Navy"};
+                                  "Logistics",  "Economy",    "Construction", "Navy",     "Ministers"};
     int fold = 0;
     if (room < 0) room -= CalcTextSize("More").x + gap;
-    while (room < 0 && fold < 9) room += CalcTextSize(spare[fold++]).x + gap;
+    while (room < 0 && fold < 10) room += CalcTextSize(spare[fold++]).x + gap;
     auto away = [&](const char* n) {
       for (int i = 0; i < fold; i++)
         if (!strcmp(spare[i], n)) return true;
@@ -541,6 +542,16 @@ static void topBar() {
   if (inWar(G.player)) {
     SameLine(0, 20 * S);
     TextColored(cBad, "AT WAR");
+  }
+  if (G.staff.on && GetCursorPosX() < dw) {
+    SameLine(0, 20 * S);
+    int k = 0;
+    for (int i = 0; i < STAFFN; i++) k += staffed(i);
+    if (GetCursorPosX() < dw - 110 * S) {
+      TextColored(cGold, k == STAFFN ? "Ministers on" : "%d of %d ministers", k, STAFFN);
+      tip("They run the economy and supply the army for you. Click to give them orders.");
+      if (IsItemClicked()) open("Ministers");
+    }
   }
   End();
   PopStyleVar(3);
@@ -1465,8 +1476,10 @@ static void logWin() {
   EndChild();
   End();
 }
+#include "staffui.inl"
 static void prodWin() {
-  if (!begin("Production", 600, 470)) return;
+  if (!begin("Production", 600, 500)) return;
+  staffLine(SF_ARMS);
   auto& n = me();
   int used = 0;
   for (auto& l : n.lines) used += l.fac;
@@ -2050,11 +2063,12 @@ static void dipWin() {
   End();
 }
 static void conWin() {
-  if (!begin("Construction", 430, 470)) {
+  if (!begin("Construction", 480, 500)) {
     if (!on("Construction") && tool == T_BUILD) tool = T_NONE;
     return;
   }
   auto& n = me();
+  staffLine(SF_BUILD);
   TextDisabled("Pick a project, then click your towns on the map.");
   for (int i = 0; i < BUILDN; i++) {
     auto& b = BLD[i];
@@ -2087,7 +2101,8 @@ static void conWin() {
   End();
 }
 static void formWin() {
-  if (!begin("Formations", 560, 560)) return;
+  if (!begin("Formations", 560, 590)) return;
+  staffLine(SF_TROOPS);
   auto& n = me();
   static int ti = 0;
   if (ti >= (int)n.temps.size()) ti = 0;
@@ -2200,7 +2215,8 @@ static void formWin() {
   End();
 }
 static void techWin() {
-  if (!begin("Research", 430, 340)) return;
+  if (!begin("Research", 480, 370)) return;
+  staffLine(SF_LAB);
   auto& n = me();
   if (n.res >= 0) {
     char b[96];
@@ -3246,7 +3262,8 @@ static void stepsWin() {
 static void savePrefs() {
   FILE* f = fopen((saveDir + "/settings.txt").c_str(), "w");
   if (!f) return;
-  fprintf(f, "music %.2f\nsounds %.2f\nmute %d\npages %d\nsteps %d\n", snd::music, snd::effects, snd::mute, paperPause, steps);
+  fprintf(f, "music %.2f\nsounds %.2f\nmute %d\npages %d\nsteps %d\nexpand %d\n", snd::music, snd::effects, snd::mute, paperPause,
+          steps, handsOff);
   fclose(f);
 }
 static void loadPrefs() {
@@ -3256,6 +3273,7 @@ static void loadPrefs() {
   float v;
   while (fscanf(f, "%31s %f", k, &v) == 2) {
     string n = k;
+    if (n == "expand") handsOff = v > 0;
     if (n == "music") snd::music = clampv(v, 0.f, 1.f);
     if (n == "sounds") snd::effects = clampv(v, 0.f, 1.f);
     if (n == "mute") snd::mute = v > 0;
@@ -3546,6 +3564,7 @@ static void sharedList(int& pick) {
 /* ---------- main menu ---------- */
 void started() {
   menu = false;
+  handOver();
   view::refreshColours();
   if (G.player >= 0) {
     auto& n = me();
@@ -3573,6 +3592,9 @@ static void menuWin() {
   SetNextWindowPos({d.x / 2, 116 * S}, ImGuiCond_Always, {.5f, 0});
   SetNextWindowSize({std::min(680 * S, d.x - 20), std::min(640 * S, d.y - 130 * S)});
   Begin("##menu", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+  if (Checkbox("I just want to expand. Let ministers run the economy, factories, building and recruiting", &handsOff))
+    savePrefs();
+  tip("You can hire or dismiss each one under Ministers at any time.");
   PushFont(fHead, 18 * S);
   if (BeginTabBar("m")) {
     if (BeginTabItem("Quick start")) {
@@ -3587,7 +3609,7 @@ static void menuWin() {
       TextDisabled("A new country, an uprising, or a militant group, anywhere on Earth. You can also do this later in any game.");
       PopTextWrapPos();
       if (!G.scene.empty() && Button("Use today's world instead")) newGame(-1, aggr), view::refreshColours();
-      if (facForm()) menu = false, paused = true;
+      if (facForm()) menu = false, paused = true, handOver();
       PushFont(fHead, 18 * S);
       EndTabItem();
     }
@@ -4318,6 +4340,7 @@ void frame(float dt) {
       conWin();
       formWin();
       techWin();
+      staffWin();
     }
     dipWin();
     statWin();

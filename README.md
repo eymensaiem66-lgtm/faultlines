@@ -24,6 +24,7 @@ The first time, Windows may say it doesn't recognise the app, because the game i
 - **Diplomacy with reasons.** Countries tell you why they like or hate you. Alliances, sponsors, puppets, peace deals.
 - **Sandbox tools.** Paint land, place brigades, start wars, switch country at any time.
 - **Twelve historical wars.** World War I, World War II, Barbarossa, the 1948 Arab-Israeli war, Korea, Vietnam, the Six-Day War, Yom Kippur, Iran-Iraq, the Cold War turning hot in 1983, the Gulf War and Syria 2014. Each has its own borders, countries, armies and weapons, and other countries join on the real dates unless you switch that off.
+- **Ministers.** Hand the economy, arms factories, building, recruiting or research to a minister, one at a time or all at once, and get on with the war. Tick "I just want to expand" on the front page to start every game that way. They follow the same rules as you, never spend below the reserve you set, and list everything they do.
 - **America Walks Away.** An invented war from 2028: the US drops Israel, and eighteen Arab states attack. Play either side.
 - **Strikes you aim yourself.** Air raids, rockets, attack drones, cruise missiles and ballistic missiles. Build them in your factories, pick a target and what to aim for, and launch. Air defence shoots some down, and the other side fires back.
 - **Formable nations.** 249 of them, and at least one for every country. Some are from history (Rome, the Ottomans, Gran Colombia), some never happened (a Celtic Union, the United States of Africa). Take the land, let puppets hold it, buy it, or invite friends to join. When you proclaim one, your name, flag and colour change on the map. Militias and uprisings can form them too, or take over their whole country. Find them under World.
@@ -80,6 +81,8 @@ The first time, Windows may say it doesn't recognise the app, because the game i
 
 ![Picking a war](docs/scenarios.jpg)
 
+![Ministers running France](docs/ministers.jpg)
+
 ![Poland, September 1939](docs/ww2.jpg)
 
 ![Choosing a missile target](docs/strikes.jpg)
@@ -126,6 +129,7 @@ cmake --build build --config Release
 | `src/formables.cpp` | Nations you can form, from `assets/formables.txt` |
 | `src/nukes.cpp` | Nuclear weapons and what follows |
 | `src/clash.cpp` | Strike exchanges below the level of war |
+| `src/staff.cpp` | The ministers who can run the country for the player |
 | `src/underworld.cpp` | The black market, police, and groups going into hiding. Groups are listed in `assets/scenarios/today.inc` |
 | `src/parties.cpp` | Parties, elections, protest, coups. Real parties and leaders are in `assets/parties.txt` |
 | `src/corps.cpp` | Companies, contracts and rivals |

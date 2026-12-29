@@ -642,7 +642,8 @@ static void ecoWorld() {
   }
 }
 static void ecoWin() {
-  if (!begin("Economy", 760, 690)) return;
+  if (!begin("Economy", 760, 710)) return;
+  staffLine(SF_MONEY);
   auto& n = me();
   auto& e = G.eco[G.player];
   static const char* t[] = {"Overview", "Budget", "Taxes", "Goods", "Industry", "Money and banks", "Debt", "Work", "World"};

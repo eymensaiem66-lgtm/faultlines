@@ -557,6 +557,23 @@ struct TownState {
   float unrest = .1f, hit = 0, cells = 0, siege = 0;
 };  // siege: ticks an enemy has stood in the streets
 
+enum StaffJob { SF_MONEY, SF_ARMS, SF_BUILD, SF_TROOPS, SF_LAB, STAFFN };
+struct Staff {         // ministers who do the player's paperwork
+  uint8_t on = 0;      // one bit a job
+  uint8_t aim = 1;     // 0 growth, 1 balanced, 2 war
+  uint8_t stance = 1;  // what new brigades do, a Mode
+  float keep = 20;     // days of spending they never touch
+  float size = .85f;   // how full they keep the army
+  float told = 0;
+  int shop[3] = {-99, -99, -99};
+  int built = 0, raised = 0, drafted = -99;
+  vector<string> did;  // "date|what", newest first
+};
+extern const char *STAFFNAME[STAFFN], *STAFFWHAT[STAFFN];
+bool staffed(int job);
+double staffKeep();
+void staffDay();
+
 struct Game {
   int tick = 0;
   uint32_t seed = 1;
@@ -607,6 +624,7 @@ struct Game {
   bool freeze = false, freeAll = false, instant = false;
   uint32_t box = 0;  // sandbox rules for politics and companies
   float boom = 1;    // how much the world buys
+  Staff staff;
   float aiAggr = 1;
   bool over = false;
   int y0 = 2027, m0 = 1, d0 = 1;  // the first day

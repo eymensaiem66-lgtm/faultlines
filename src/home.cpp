@@ -759,7 +759,8 @@ void economy() {
       }
       if (--it->left <= 0) {
         G.ts[it->town].b[it->kind]++;
-        if (n == G.player) say(string(BLD[it->kind].name) + " finished in " + W.town[it->town].name, 1, W.node[it->town], {n});
+        if (n == G.player && !staffed(SF_BUILD))
+          say(string(BLD[it->kind].name) + " finished in " + W.town[it->town].name, 1, W.node[it->town], {n});
         it = c.sites.erase(it);
       } else
         ++it;
@@ -785,6 +786,7 @@ void economy() {
       c.train.erase(c.train.begin() + i);
       auto& u = addUnit(n, tp, t);
       u.org = .6f;
+      if (n == G.player && staffed(SF_TROOPS)) u.mode = (Mode)G.staff.stance;
       if (n == G.player) say(u.name + " is ready at " + W.town[t].name, 1, u.p, {n});
     }
     if (c.res >= 0 && (c.resLeft -= .8f + .4f * c.spend[2]) <= 0) {

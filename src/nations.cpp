@@ -1835,6 +1835,7 @@ void daily() {
   corpsDay();
   aiForms();
   for (int n = d % 7; n < (int)G.nat.size(); n += 7) aiMoney(n);
+  staffDay();
   static int seen = 0;
   if (seen != year()) {
     int was = seen;
@@ -2539,6 +2540,11 @@ static bool saneTape(const Replay& r) {
   }
   return true;
 }
+static void ioStaff(Ar& a, Staff& s) {
+  a.io(s.on), a.io(s.aim), a.io(s.stance), a.io(s.keep), a.io(s.size), a.io(s.told), a.io(s.shop), a.io(s.built), a.io(s.raised),
+      a.io(s.drafted);
+  a.io(s.did);
+}
 constexpr uint32_t SAVEV = 0x464C5337, SHAREV = 0x464C5734;
 bool saveGame(const string& f) {
   FILE* h = fopen((f + ".tmp").c_str(), "wb");
@@ -2549,6 +2555,7 @@ bool saveGame(const string& f) {
   a.io(G);
   a.io(rec);
   a.io(G.box), a.io(G.boom);
+  ioStaff(a, G.staff);
   bool ok = a.ok;
   fclose(h);
   if (!ok) return false;
@@ -2578,6 +2585,11 @@ bool loadGame(const string& f, string& err) {
     a.io(g), a.io(tape);
     if (a.ok && a.left) a.io(g.box), a.io(g.boom);  // saves from before these rules end here
     if (!(g.boom >= .1f && g.boom <= 10)) g.boom = 1;
+    if (a.ok && a.left) ioStaff(a, g.staff);  // and saves from before ministers end here
+    auto& s = g.staff;
+    if (!a.ok || s.aim > 2 || s.stance > ATTACK || !(s.keep >= 0 && s.keep <= 400) || !(s.size >= 0 && s.size <= 1) ||
+        !std::isfinite(s.told) || s.did.size() > 40)
+      a.ok = false;
   }
   fclose(h);
   if (v != SAVEV || !a.ok || !sane(g)) {
