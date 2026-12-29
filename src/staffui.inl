@@ -4,6 +4,7 @@ static bool preset(uint8_t on, uint8_t aim, uint8_t stance, float size) {
   return s.on == on && s.aim == aim && s.stance == stance && std::fabs(s.size - size) < .01f;
 }
 static void hire(uint8_t on, uint8_t aim, uint8_t stance, float size) {
+  if (on) G.staff.keep = aim == 2 ? 6 : 20;
   G.staff.on = on, G.staff.aim = aim, G.staff.stance = stance, G.staff.size = size;
 }
 static void handOver() {  // a new game, for someone who ticked the box on the front page
@@ -89,8 +90,8 @@ static void staffWin() {
   SameLine(200 * S);
   SetNextItemWidth(-1);
   SliderFloat("##k", &s.keep, 0, 120, "%.0f days of spending");
-  tip("Halved in a war.");
-  TextDisabled("They won't go below %s. You have %s.", cash(staffKeep()).c_str(), cash(me().money).c_str());
+  tip("Halved in a war. Oil, steel and shells for a war are the one thing they will dip into it for.");
+  TextDisabled("They stop spending at %s. You have %s.", cash(staffKeep()).c_str(), cash(me().money).c_str());
   EndDisabled();
   if (s.on & 1 << SF_ARMS) TextDisabled("Factories on warships and warheads stay where you put them.");
   head("What they have been doing");

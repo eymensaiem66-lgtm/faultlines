@@ -149,7 +149,8 @@ int main(int argc, char** argv) {
         if (u.nat == G.player) u.mode = ATTACK;
     int d = o.count("days") ? atoi(o["days"].c_str()) : 0;
     if (o.count("staff"))
-      G.staff.on = (uint8_t)atoi(o["staff"].c_str()), G.staff.aim = 2, G.staff.stance = ATTACK, G.staff.size = 1;
+      G.staff.on = (uint8_t)atoi(o["staff"].c_str()), G.staff.aim = 2, G.staff.stance = ATTACK, G.staff.size = 1,
+      G.staff.keep = 6;
     int me_ = G.player;
     if (o.count("auto")) G.player = -1;  // let the computer command everyone
     for (int i = 0; i < d * TICKS; i++) {

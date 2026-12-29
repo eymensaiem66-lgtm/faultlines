@@ -73,12 +73,13 @@ static void treasury(int n) {
     if (G.staff.told > 0) note(c.tax[0] > G.staff.told ? "Raised taxes to close the gap" : "Cut taxes");
     G.staff.told = c.tax[0];
   }
-  if (c.debt > 0 && spare() > 0 && !G.freeAll) {
+  if (c.debt > 0 && spare() > 0 && !G.freeAll && !w) {
     double p = std::min(c.debt, spare() * (debtShare(n) > .9f ? .4 : aim == 0 ? .10 : .05));
     c.debt -= p, c.money -= p;
     if (p > c.income * 5) note("Paid off " + cashy(p) + " of debt");
   }
-  if (e.bank < 6 && (rescueBanks(n, 0).empty() || rescueBanks(n, 2).empty())) note("Rescued the banks");
+  if (e.bank < 6 && ((spare() > ecoDay(n) * 7 && rescueBanks(n, 0).empty()) || rescueBanks(n, 2).empty()))
+    note("Rescued the banks");
   if (e.shut > G.day() && debtShare(n) > .9f && poor && e.conf < 48 && callImf(n).empty()) note("Called in the IMF");
 }
 static void desk(int n) {  // questions that would otherwise stop the clock
@@ -117,7 +118,7 @@ static void arms(int n) {
   auto buy = [&](int what, float have, float want, const char* nm) {
     if (have >= want || G.freeAll) return;
     float unit = G.price[what] * 1.1f * (what == 2 ? .012f : 1);
-    double cash = w ? std::max(0., c.money * .25) : std::max(0., spare() * .3);
+    double cash = w ? std::max(0., c.money * .4) : std::max(0., spare() * .3);  // in a war this comes before any reserve
     float q = std::min(want - have, float(cash / std::max(.0001f, unit)));
     if (q > want * .05f && trade(n, what, q).empty() && G.day() - G.staff.shop[what] > 75)
       G.staff.shop[what] = G.day(), note(string("Bought ") + nm);
@@ -196,6 +197,8 @@ static void builders(int n) {
       if (hold(u.a) == n && !G.ts[u.a].b[B_DEPOT] && G.ts[u.a].siege <= 0) k += put(u.a, B_DEPOT);
     }
   }
+  // in a war the money goes to brigades first
+  if (w && staffed(SF_TROOPS) && brigades(n) + (int)c.train.size() < armyAim(n) * .8f && spare() < staffKeep() * 4) return;
   if (c.kind == STATE || c.kind == UPRISING) {
     bool foeAir = false;
     for (auto& s : G.squads) foeAir |= atWar(n, s.nat);
@@ -286,8 +289,7 @@ static void troops(int n) {
   }
   if (have >= want || c.temps.empty()) return;
   if (!G.freeAll && !(c.lastNet > 0 || c.money > -c.lastNet * 250)) return;
-  if (!G.freeAll && w && spare() < 0 && c.lastNet <= 0 && !(losing && have < want * .6f))
-    return;  // an army nobody can pay goes home
+  if (!G.freeAll && spare() <= 0) return;
   size_t camp = w ? 8 : G.staff.aim == 2 ? 2 + std::min(6, c.facs / 5) : 2;
   int at = c.cap;
   if (w) {  // a quiet town as near the fighting as it gets, so they don't march across the country
@@ -306,7 +308,6 @@ static void troops(int n) {
   }
   std::map<string, int> made;
   for (int k = 0; k < (w || G.staff.aim == 2 ? 3 : 1) && c.train.size() < camp && have < want; k++) {
-    if (!G.freeAll && !w && spare() <= 0) break;
     // the best brigade there is kit for, then plainer ones
     int bi = -1;
     float bs = 0;
@@ -319,6 +320,7 @@ static void troops(int n) {
           if (q[j] > c.stock[j]) ok = 0;
           ok *= clampv(c.stock[j] / (q[j] * 3), .25f, 1.f);
         }
+      if (!G.freeAll && templateCost(c.temps[i]) * (.4f + .6f * c.wage) > spare()) continue;
       for (uint8_t b : c.temps[i].bns) str += BN[b].atk + BN[b].def;
       float s = ok * str * (.5f + rnd());
       if (s > bs) bs = s, bi = (int)i;
